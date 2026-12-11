@@ -3,6 +3,7 @@ import { Mail, Trash2 } from "lucide-react";
 import { useFinance } from "../store.jsx";
 import { hasMicrosoft, hasGoogle, hasImap } from "../config.js";
 import { loadAccounts, saveAccounts, connect, disconnect, scan, dismissed, dismiss } from "../email/accounts.js";
+import { autoAddOn, setAutoAdd, sortAndAdd, addItems, undoItems, loadPending, savePending, markScanned } from "../email/autoImport.js";
 import { IMAP_PRESETS, presetFor } from "../email/imap.js";
 import { parseEmail } from "../email/parser.js";
 import { sampleEmails } from "../sampleData.js";
@@ -11,20 +12,22 @@ import { Panel, Modal } from "./parts.jsx";
 
 const PROVIDER_LABEL = { microsoft: "Outlook / MSN", google: "Gmail", imap: "IMAP" };
 
-/** Connect mailboxes, scan them, then review what Kitty found before anything is added. */
+/** Connect mailboxes and scan them. Sure matches are added right away (with Undo); unclear ones wait for review. */
 export default function EmailImport() {
   const fin = useFinance();
   const [accounts, setAccounts] = useState(loadAccounts);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(null);
-  const [found, setFound] = useState(null); // null | items
+  const [found, setFound] = useState(() => { const p = loadPending(); return p.length ? p : null; }); // null | items to review
+  const [added, setAdded] = useState(null); // last auto-add, for Undo
+  const [auto, setAuto] = useState(autoAddOn);
   const [imapOpen, setImapOpen] = useState(false);
   const [askPassword, setAskPassword] = useState(null); // imap account needing a password for this scan
-  const [days, setDays] = useState(60);
+  const [days, setDays] = useState(90);
 
   const real = fin.mode === "account"; // real mailboxes need a signed-in account
   const update = (xs) => { setAccounts(xs); saveAccounts(xs); };
-  const skip = useMemo(() => new Set([...dismissed(), ...fin.data.bills.map((b) => b.external_id).filter(Boolean),
+  const skip = useMemo(() => new Set([...dismissed(), ...loadPending().map((i) => i.emailId), ...fin.data.bills.map((b) => b.external_id).filter(Boolean),
     ...fin.data.appointments.map((a) => a.external_id).filter(Boolean)]), [fin.data]);
 
   const add = async (provider) => {
@@ -40,24 +43,40 @@ export default function EmailImport() {
   const scanAll = async (passwords = {}) => {
     const needs = accounts.find((a) => a.provider === "imap" && !passwords[a.address]);
     if (needs) { setAskPassword({ acct: needs, passwords }); return; }
-    setError(null); setFound(null);
-    const items = [], problems = [];
+    setError(null); setAdded(null);
+    const items = [...loadPending()], problems = [];
     for (const a of accounts) {
       try { items.push(...(await scan(a, { days, password: passwords[a.address], skip, onProgress: setBusy }))); }
       catch (e) { problems.push(`${a.address}: ${e.message || e}`); }
     }
-    setBusy("");
+    markScanned();
     if (problems.length) setError(problems.join("\n"));
-    setFound(items);
+    await finish(items);
+  };
+
+  // Add the sure ones, keep the rest for review.
+  const finish = async (items) => {
+    setBusy(auto ? "Adding what Kitty found…" : "");
+    const r = await sortAndAdd(fin, items, { auto });
+    setBusy("");
+    savePending(r.review);
+    setAdded(r.count ? r : null);
+    setFound(r.review.length || !r.count ? r.review : null);
   };
 
   const tryDemo = () => {
-    setFound(sampleEmails().filter((e) => !skip.has(e.id)).map(parseEmail).filter(Boolean));
+    setAdded(null);
+    finish(sampleEmails().filter((e) => !skip.has(e.id)).map(parseEmail).filter(Boolean));
+  };
+
+  const undo = async () => {
+    const a = added; setAdded(null);
+    await undoItems(fin, a.added);
   };
 
   return (
     <Panel title="Email">
-      <p className="small muted" style={{ marginTop: 0 }}>Kitty reads your inbox (read-only) for bills, statements and appointments. You review everything before it's added. Email is read in your browser and isn't stored.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>Kitty reads your email (read-only) for bills, statements and appointments. Email is read in your browser and isn't stored.</p>
 
       {accounts.length > 0 && (
         <div className="list" style={{ marginBottom: 10 }}>
@@ -78,7 +97,7 @@ export default function EmailImport() {
         <button className="btn block" disabled={!!busy || !real || !hasGoogle} onClick={() => add("google")}>Connect Gmail</button>
         <button className="btn block" disabled={!!busy || !real || !hasImap} onClick={() => setImapOpen(true)}>Connect Yahoo, iCloud or other email</button>
         {!real ? (
-          <p className="tiny muted" style={{ margin: 0 }}>Sign in to connect your real email. Until then, try the sample emails below.</p>
+          <p className="tiny muted" style={{ margin: 0 }}>Sign in to connect your real email. This preview has sample emails to try below.</p>
         ) : (!hasMicrosoft || !hasGoogle) && (
           <p className="tiny muted" style={{ margin: 0 }}>
             {!hasMicrosoft ? "Outlook sign-in switches on once Kitty's Microsoft app ID is added. " : ""}
@@ -98,12 +117,23 @@ export default function EmailImport() {
             <button className="btn primary" disabled={!!busy} onClick={() => scanAll()}>Find bills in my email</button>
           </>
         )}
-        <button className="linkbtn" onClick={tryDemo}>Try it on sample emails</button>
+        {!real && <button className="linkbtn" onClick={tryDemo}>Try it on sample emails</button>}
       </div>
+
+      <label className="row small" style={{ gap: 8, marginTop: 12, alignItems: "flex-start" }}>
+        <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); setAutoAdd(e.target.checked); }} style={{ marginTop: 3 }} />
+        <span>Add bills automatically when Kitty finds a clear amount and due date. Unclear ones still wait for you.
+          {auto && accounts.some((a) => a.provider === "microsoft") && <span className="muted"> Outlook is also checked each time you open Kitty.</span>}</span>
+      </label>
 
       {busy && <p className="small muted" role="status">{busy}</p>}
       {error && <div className="notice error" style={{ marginTop: 10, whiteSpace: "pre-line" }}>{error}</div>}
-      {found && <Review items={found} onDone={() => setFound(null)} />}
+      {added && (
+        <div className="notice" role="status" style={{ marginTop: 12 }}>
+          Added {added.count} {added.count === 1 ? "item" : "items"} to Kitty automatically. <button className="linkbtn" onClick={undo}>Undo</button>
+        </div>
+      )}
+      {found && <Review items={found} onDone={() => { savePending([]); setFound(null); }} />}
       {imapOpen && <ImapForm onClose={() => setImapOpen(false)} onSave={(a) => { update([...accounts.filter((x) => x.address !== a.address), a]); setImapOpen(false); }} />}
       {askPassword && (
         <PasswordPrompt acct={askPassword.acct} onClose={() => setAskPassword(null)}
@@ -115,27 +145,19 @@ export default function EmailImport() {
 
 function Review({ items: initial, onDone }) {
   const fin = useFinance();
-  const [items, setItems] = useState(() => initial.map((i) => ({ ...i, keep: !!(i.date && (i.kind === "appointment" || i.amount != null)) })));
+  const [items, setItems] = useState(() => initial.map((i) => ({ ...i, keep: false })));
   const set = (k, patch) => setItems(items.map((x) => (x.emailId === k ? { ...x, ...patch } : x)));
   if (!items.length) return <div className="notice" style={{ marginTop: 12 }}>No new bills or appointments found. <button className="linkbtn" onClick={onDone}>OK</button></div>;
 
   const addSelected = async () => {
-    for (const i of items.filter((x) => x.keep && x.date)) {
-      if (i.kind === "bill") {
-        await fin.addBill({ name: i.name, category: i.category, amount: i.amount ?? 0, due_date: i.date, autopay: i.autopay, remind: !i.autopay,
-          source: "email", source_detail: i.from.slice(0, 200), external_id: i.emailId });
-      } else {
-        await fin.addAppointment({ title: i.name, starts_at: i.startsAt || new Date(i.date + "T09:00").toISOString(), note: i.amount ? `About ${money(i.amount)}` : null,
-          source: "email", external_id: i.emailId });
-      }
-    }
+    await addItems(fin, items.filter((x) => x.keep && x.date));
     dismiss(items.map((i) => i.emailId));
     onDone();
   };
 
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="group-label">Found {items.length}. Untick anything that isn't right.</div>
+      <div className="group-label">{items.length} {items.length === 1 ? "email needs" : "emails need"} a look. Kitty wasn't sure about the amount or date, or the due date has passed. Tick the ones to add.</div>
       <div className="list">
         {items.map((i) => (
           <div className="item" key={i.emailId} style={{ alignItems: "flex-start" }}>

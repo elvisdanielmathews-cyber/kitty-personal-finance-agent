@@ -39,3 +39,16 @@ test("amount prefers labels and handles thousands", () => {
   assert.equal(amountIn("Fee $5. Statement balance: $1,284.33"), 1284.33);
   assert.equal(categoryFor("your hoa dues"), "Housing");
 });
+
+test("payment receipts are skipped", () => {
+  assert.equal(parseEmail({ id: "6", from: "Power <p@x.com>", subject: "Thank you for your payment", received: recv,
+    text: "We received your payment of $96.12 on December 9, 2026." }), null);
+});
+
+test("renewal with debit wording", () => {
+  const r = parseEmail({ id: "7", from: "Cloud Co <c@x.com>", subject: "Your plan renews soon", received: recv,
+    text: "Your annual plan will renew on January 3, 2027. $119.00 will be debited from your card." });
+  assert.equal(r.amount, 119);
+  assert.equal(r.date, "2027-01-03");
+  assert.equal(r.autopay, true);
+});

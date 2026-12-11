@@ -24,34 +24,37 @@ export async function connectMicrosoft() {
   return { provider: "microsoft", address: r.account.username, accountId: r.account.homeAccountId };
 }
 
-async function token(acct) {
+async function token(acct, silent) {
   const app = await msal();
   const account = app.getAllAccounts().find((a) => a.homeAccountId === acct.accountId || a.username === acct.address);
   try {
     if (!account) throw new Error("no account");
     return (await app.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
-  } catch {
+  } catch (e) {
+    // Background checks never open a pop-up; the user can scan by hand instead.
+    if (silent) throw new Error(`Sign in to ${acct.address} again to keep checking it.`);
     return (await app.acquireTokenPopup({ scopes: SCOPES, loginHint: acct.address })).accessToken;
   }
 }
 
-/** Bill-like messages from the last `days` days. */
-export async function fetchMicrosoft(acct, days, onProgress) {
-  const access = await token(acct);
+/** Bill-like messages from the last `days` days, across every folder (rules often file bills away from the inbox). */
+export async function fetchMicrosoft(acct, days, onProgress, { silent = false } = {}) {
+  const access = await token(acct, silent);
   const since = new Date(Date.now() - days * 86400000).toISOString();
-  let url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?" + new URLSearchParams({
+  let url = "https://graph.microsoft.com/v1.0/me/messages?" + new URLSearchParams({
     $filter: `receivedDateTime ge ${since}`, $orderby: "receivedDateTime desc", $top: "100",
-    $select: "id,subject,from,receivedDateTime,body",
+    $select: "id,subject,from,receivedDateTime,body,isDraft",
   });
   const out = [];
-  for (let page = 0; url && page < 4; page++) {
-    onProgress?.(`Reading ${acct.address}…`);
+  for (let page = 0; url && page < 12; page++) {
+    onProgress?.(`Reading ${acct.address}… (${out.length} found so far)`);
     const r = await fetch(url, { headers: { Authorization: `Bearer ${access}`, Prefer: 'outlook.body-content-type="text"' } });
     if (!r.ok) throw new Error(`Outlook said ${r.status}. Try reconnecting ${acct.address}.`);
     const j = await r.json();
     for (const m of j.value) {
+      if (m.isDraft) continue;
       const text = m.body?.contentType === "html" ? htmlToText(m.body.content) : m.body?.content || "";
-      const hay = `${m.subject} ${text.slice(0, 600)}`.toLowerCase();
+      const hay = `${m.subject} ${text.slice(0, 2500)}`.toLowerCase();
       if (!SEARCH_TERMS.some((t) => hay.includes(t.toLowerCase()))) continue;
       const f = m.from?.emailAddress;
       out.push({ id: "outlook:" + m.id, from: f ? `${f.name || ""} <${f.address || ""}>` : "", subject: m.subject || "", received: new Date(m.receivedDateTime), text });

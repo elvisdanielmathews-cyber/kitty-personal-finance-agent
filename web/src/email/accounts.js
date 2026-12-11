@@ -21,9 +21,9 @@ export async function disconnect(acct) {
 }
 
 /** Reads one mailbox and returns the bills and appointments found, skipping ones already handled. */
-export async function scan(acct, { days, password, skip, onProgress }) {
+export async function scan(acct, { days, password, skip, onProgress, silent }) {
   let emails;
-  if (acct.provider === "microsoft") emails = await (await ms()).fetchMicrosoft(acct, days, onProgress);
+  if (acct.provider === "microsoft") emails = await (await ms()).fetchMicrosoft(acct, days, onProgress, { silent });
   else if (acct.provider === "google") emails = await fetchGoogle(acct, days, onProgress);
   else { onProgress?.(`Reading ${acct.address}…`); emails = await fetchImap(acct, password, days); }
   const scope = acct.provider === "imap" ? `imap:${acct.address.toLowerCase()}:` : "";

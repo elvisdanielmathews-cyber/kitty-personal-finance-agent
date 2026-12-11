@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Home, ReceiptText, CalendarDays, CreditCard, ChartColumn, Settings } from "lucide-react";
 import { supabase, openedFromPasswordReset } from "./supabase.js";
 import { hasSupabase } from "./config.js";
@@ -12,6 +12,7 @@ import CardsView from "./views/Cards.jsx";
 import InsightsView from "./views/Insights.jsx";
 import SettingsView from "./views/Settings.jsx";
 import { useReminders } from "./reminders.js";
+import { backgroundCheck, undoItems } from "./email/autoImport.js";
 
 const TABS = [
   { id: "home", label: "Home", icon: Home, view: HomeView },
@@ -76,6 +77,7 @@ function Shell({ user, onLeave }) {
   const route = useRoute();
   const fin = useFinance();
   useReminders(fin);
+  const auto = useAutoImport(fin);
   const tab = TABS.find((t) => t.id === route) ?? TABS[0];
   const View = tab.view;
   return (
@@ -104,8 +106,31 @@ function Shell({ user, onLeave }) {
             {fin.error} <button className="linkbtn" onClick={fin.clearError}>Dismiss</button>
           </div>
         )}
+        {auto.result && (
+          <div className="notice" role="status" style={{ marginBottom: 14 }}>
+            {auto.result.count > 0 && <>Kitty added {auto.result.count} {auto.result.count === 1 ? "item" : "items"} from your email. <button className="linkbtn" onClick={auto.undo}>Undo</button> </>}
+            {auto.result.review.length > 0 && <a href="#/settings" onClick={auto.close}>{auto.result.review.length} more to check</a>}
+            {" "}<button className="linkbtn" onClick={auto.close}>Dismiss</button>
+          </div>
+        )}
         {fin.data ? <View user={user} onLeave={onLeave} /> : !fin.error && <div className="hero"><Kitty size={110} /><p className="muted">Loading…</p></div>}
       </main>
     </div>
   );
+}
+
+/** Once per visit (at most every 12 hours), quietly check signed-in Outlook accounts and add the sure bills. */
+function useAutoImport(fin) {
+  const started = useRef(false);
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (started.current || fin.mode !== "account" || !fin.data) return;
+    started.current = true;
+    backgroundCheck(fin).then((r) => { if (r && (r.count || r.review.length)) setResult(r); }).catch(() => {});
+  }, [fin]);
+  return {
+    result,
+    close: () => setResult(null),
+    undo: async () => { const r = result; setResult(null); await undoItems(fin, r.added); },
+  };
 }
