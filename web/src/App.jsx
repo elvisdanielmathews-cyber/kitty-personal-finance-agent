@@ -13,6 +13,7 @@ import InsightsView from "./views/Insights.jsx";
 import SettingsView from "./views/Settings.jsx";
 import { useReminders } from "./reminders.js";
 import { backgroundCheck, undoItems } from "./email/autoImport.js";
+import { forgetLocalAccounts } from "./email/accounts.js";
 
 const TABS = [
   { id: "home", label: "Home", icon: Home, view: HomeView },
@@ -62,7 +63,7 @@ export default function App() {
 
   const leave = async () => {
     localStorage.removeItem("kitty.mode");
-    if (supabase && mode === "account") await supabase.auth.signOut();
+    if (supabase && mode === "account") { await supabase.auth.signOut(); forgetLocalAccounts(); }
     window.location.hash = "";
     setMode("welcome");
   };

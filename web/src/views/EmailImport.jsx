@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Mail, Trash2 } from "lucide-react";
 import { useFinance } from "../store.jsx";
 import { hasMicrosoft, hasGoogle, hasImap } from "../config.js";
-import { loadAccounts, saveAccounts, connect, disconnect, scan, dismissed, dismiss } from "../email/accounts.js";
+import { loadAccounts, saveAccounts, syncAccounts, connect, disconnect, scan, dismissed, dismiss } from "../email/accounts.js";
 import { autoAddOn, setAutoAdd, sortAndAdd, addItems, undoItems, loadPending, savePending, markScanned } from "../email/autoImport.js";
 import { IMAP_PRESETS, presetFor } from "../email/imap.js";
 import { parseEmail } from "../email/parser.js";
@@ -27,6 +27,8 @@ export default function EmailImport() {
 
   const real = fin.mode === "account"; // real mailboxes need a signed-in account
   const update = (xs) => { setAccounts(xs); saveAccounts(xs); };
+  // Pick up the mailboxes saved on this Kitty account (connected earlier, or on another device).
+  useEffect(() => { if (real) syncAccounts().then(setAccounts); }, [real]);
   const skip = useMemo(() => new Set([...dismissed(), ...loadPending().map((i) => i.emailId), ...fin.data.bills.map((b) => b.external_id).filter(Boolean),
     ...fin.data.appointments.map((a) => a.external_id).filter(Boolean)]), [fin.data]);
 
