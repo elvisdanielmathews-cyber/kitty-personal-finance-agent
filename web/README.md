@@ -18,8 +18,7 @@ It uses the same Supabase database as the iPhone app, so bills added in one show
 ## Put it online (Vercel, free)
 1. Go to https://vercel.com/new, import the `kitty-personal-finance-agent` GitHub repo.
 2. Set **Root Directory** to `web`. Vercel detects Vite. Click Deploy.
-3. In the project's **Settings > Environment Variables**, add (the Supabase URL and publishable key are already in `.env.production`, so these are only needed for the server function):
-   - `SUPABASE_URL` and `SUPABASE_ANON_KEY` (same values as in `.env.production`)
+3. In the project's **Settings > Environment Variables**, add (the Supabase URL and publishable key are already built in):
    - `VITE_MS_CLIENT_ID` once the Azure app is registered
    - `VITE_GOOGLE_CLIENT_ID` once the Google client is created
    Then redeploy.
