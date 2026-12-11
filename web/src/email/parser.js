@@ -11,7 +11,8 @@ const CATEGORY_WORDS = [
   ["Utilities", ["electric", "energy", "power", "water", "sewer", "gas service", "utility", "internet", "wireless", "broadband", "trash"]],
   ["Subscriptions", ["subscription", "membership", "renewal", "renews", "monthly plan"]],
 ];
-const APPOINTMENT_WORDS = ["appointment", "your visit", "scheduled for", "check-in", "reservation confirmed"];
+// "scheduled for" isn't here: payments get scheduled too ("your payment is scheduled for Dec 20").
+const APPOINTMENT_WORDS = ["appointment", "your visit", "check-in time", "reservation confirmed"];
 // An amount only counts when it sits right after bill wording, so "$20 off" in an ad doesn't.
 const AMOUNT_LABELS = ["amount due", "total amount due", "total due", "balance due", "payment due", "minimum payment due", "minimum payment",
   "statement balance", "new balance", "current balance", "account balance", "you owe", "premium", "payment of", "payment amount",
@@ -171,7 +172,9 @@ export function parseEmail(email) {
   const base = { emailId: email.id, subject: email.subject || "", from: email.from || "" };
   if (looksLikeAd(lower, { promoFolder: email.promo })) return null;
 
-  if (APPOINTMENT_WORDS.some((w) => lower.includes(w))) {
+  // Insurance and other bills mention "appointment" sometimes (e.g. an inspection); bill wording wins.
+  const billWords = STRONG_BILL.filter((w) => lower.includes(w)).length + (/\b(insurance|policy|premium|coverage)\b/.test(lower) ? 1 : 0);
+  if (APPOINTMENT_WORDS.some((w) => lower.includes(w)) && billWords < 2) {
     const found = dateAfter(text, APPOINTMENT_WORDS, new Date(received.getTime() - 86400000), received);
     if (!found) return null;
     // "Appointment reminder" says nothing; the sender ("BrightSmile Dental") is more useful then.

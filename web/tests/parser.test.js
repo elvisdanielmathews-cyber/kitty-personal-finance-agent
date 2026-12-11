@@ -99,3 +99,10 @@ test("paper bill text from a scan", () => {
   assert.equal(r.category, "Utilities");
   assert.equal(r.dateGuessed, false);
 });
+
+test("insurance notices with a scheduled payment are bills, not appointments", () => {
+  const r = parseEmail({ id: "i1", from: "TFPA <noreply@tfpa.example>", subject: "Your policy payment", received: recv,
+    text: "Policy number TX-88213. Your premium payment of $412.00 is scheduled for December 28, 2026. Call to schedule an inspection appointment if needed." });
+  assert.equal(r.kind, "bill");
+  assert.equal(r.category, "Insurance");
+});
