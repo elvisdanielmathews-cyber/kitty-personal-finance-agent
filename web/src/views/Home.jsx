@@ -17,8 +17,8 @@ export default function Home() {
       <div className="hero stack" style={{ alignItems: "center" }}>
         <Kitty size={140} />
         <h1 className="page-title">No bills yet</h1>
-        <p className="muted" style={{ maxWidth: 380 }}>Connect your email and Kitty will find bills, statements and appointments for you to review. You can also add them by hand.</p>
-        <div className="row"><a className="btn primary" href="#/settings">Connect email</a><a className="btn" href="#/bills?add=1">Add a bill</a></div>
+        <p className="muted" style={{ maxWidth: 380 }}>Connect your email and Kitty will find bills, statements and appointments. For paper bills, scan or upload them. You can also add them by hand.</p>
+        <div className="row"><a className="btn primary" href="#/settings">Connect email</a><a className="btn" href="#/bills?scan=1">Scan or upload</a><a className="btn" href="#/bills?add=1">Add a bill</a></div>
       </div>
     );
   }
