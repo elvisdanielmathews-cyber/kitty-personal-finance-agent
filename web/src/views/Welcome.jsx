@@ -11,9 +11,21 @@ const GoogleLogo = () => (
 );
 
 /** Minimal welcome / sign-in screen. */
+/** A failed or expired sign-in link comes back as #error=...&error_description=... (or ?error=...). */
+function linkError() {
+  const p = new URLSearchParams(window.location.hash.replace(/^#\/?/, "") || window.location.search.slice(1));
+  const q = new URLSearchParams(window.location.search.slice(1));
+  const code = p.get("error_code") || q.get("error_code");
+  const desc = p.get("error_description") || q.get("error_description");
+  if (!code && !desc) return null;
+  window.history.replaceState(null, "", window.location.pathname);
+  if (code === "otp_expired") return "That sign-in link has expired or was already used. Some email apps open links to scan them, which uses them up. Enter your email below to get a fresh link, then open it right away.";
+  return `Sign-in didn't work: ${(desc || code).replace(/\+/g, " ")}. Please request a new link.`;
+}
+
 export default function Welcome({ onSample }) {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState({ busy: false, msg: null, error: null });
+  const [state, setState] = useState(() => ({ busy: false, msg: null, error: linkError() }));
 
   const run = async (fn) => {
     setState({ busy: true, msg: null, error: null });
@@ -33,7 +45,7 @@ export default function Welcome({ onSample }) {
             {config.authProviders.includes("azure") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("azure"))}><MicrosoftLogo />Continue with Microsoft</button>}
             {config.authProviders.includes("google") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("google"))}><GoogleLogo />Continue with Google</button>}
             {config.authProviders.length > 0 && <div className="divider">or</div>}
-            <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); run(async () => { await sendMagicLink(email); return `Check ${email} for a sign-in link.`; }); }}>
+            <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); run(async () => { await sendMagicLink(email); return `Check ${email} for a sign-in link (look in Junk too). Open it on this device.`; }); }}>
               <label className="sr-only" htmlFor="em">Email</label>
               <input id="em" className="input" type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               <button className="btn primary block" disabled={state.busy}>Email me a sign-in link</button>
