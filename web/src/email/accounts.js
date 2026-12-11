@@ -3,6 +3,7 @@ import { connectGoogle, fetchGoogle, disconnectGoogle } from "./google.js";
 import { fetchImap } from "./imap.js";
 import { parseEmail } from "./parser.js";
 import { classifyWithAI } from "./ai.js";
+import { applyRules, adoptRemoteRules } from "./rules.js";
 import { supabase } from "../supabase.js";
 
 const KEY = "kitty.mailAccounts";
@@ -31,6 +32,7 @@ export async function syncAccounts() {
   try {
     const { data } = await supabase.auth.getUser();
     if (!data?.user) return local;
+    adoptRemoteRules(data.user);
     const remote = data.user.user_metadata?.mail_accounts;
     if (!Array.isArray(remote)) { if (local.length) await saveRemote(local); return local; }
     localStorage.setItem(KEY, JSON.stringify(remote));
@@ -40,7 +42,7 @@ export async function syncAccounts() {
 
 /** On log out: forget this browser's copy so the next person to sign in here doesn't see it. */
 export function forgetLocalAccounts() {
-  ["kitty.mailAccounts", "kitty.pendingEmails", "kitty.lastEmailScan"].forEach((k) => localStorage.removeItem(k));
+  ["kitty.mailAccounts", "kitty.pendingEmails", "kitty.lastEmailScan", "kitty.senderRules"].forEach((k) => localStorage.removeItem(k));
 }
 export const dismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(DISMISSED)) || []); } catch { return new Set(); } };
 export const undismiss = (ids) => { const out = new Set(ids); localStorage.setItem(DISMISSED, JSON.stringify([...dismissed()].filter((x) => !out.has(x)))); };
@@ -67,5 +69,5 @@ export async function scan(acct, { days, password, skip, onProgress, silent }) {
     .filter((e) => !skip.has(e.id));
   // Claude reads the candidates when the site has it switched on; otherwise the built-in rules do.
   const viaAI = await classifyWithAI(fresh, onProgress).catch(() => null);
-  return viaAI ?? fresh.map(parseEmail).filter(Boolean);
+  return applyRules(viaAI ?? fresh.map(parseEmail).filter(Boolean));
 }

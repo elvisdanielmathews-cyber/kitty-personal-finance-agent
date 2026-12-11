@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, ReceiptText, Trash2 } from "lucide-react";
 import { useFinance } from "../store.jsx";
 import { Panel, AppointmentRow, Modal } from "./parts.jsx";
 import { ymd, today } from "../util.js";
+import { categoryFor } from "../email/parser.js";
+import { saveRule } from "../email/rules.js";
+import BillForm from "./BillForm.jsx";
 
 export default function Appointments() {
   const fin = useFinance();
   const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState(null); // appointment being turned into a bill
   return (
     <div className="stack">
       <div className="spread">
@@ -20,11 +24,30 @@ export default function Appointments() {
         <div className="list">
           {fin.appointments.map((a) => (
             <AppointmentRow key={a.id} appt={a}
-              trailing={<button className="btn sm" title="Delete" onClick={() => fin.deleteAppointment(a.id)}><Trash2 size={16} aria-hidden="true" /><span className="sr-only">Delete {a.title}</span></button>} />
+              trailing={
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn sm" title="This is a bill, not an appointment" onClick={() => setMoving(a)}>
+                    <ReceiptText size={16} aria-hidden="true" /><span className="label">It's a bill</span><span className="sr-only">: move {a.title} to Bills</span>
+                  </button>
+                  <button className="btn sm" title="Delete" onClick={() => fin.deleteAppointment(a.id)}><Trash2 size={16} aria-hidden="true" /><span className="sr-only">Delete {a.title}</span></button>
+                </div>} />
           ))}
         </div>
         {!fin.appointments.length && <p className="muted small">No upcoming appointments.</p>}
       </Panel>
+      {moving && (
+        <BillForm title="Move to Bills"
+          note={<div className="notice small" style={{ marginBottom: 10 }}>Kitty will remove this from Appointments{moving.source === "email" ? ` and treat future emails from ${moving.title} as bills` : ""}.</div>}
+          initial={{ name: moving.title, due_date: ymd(new Date(moving.starts_at)), amount: moving.expected_cost != null ? String(moving.expected_cost) : (moving.note?.match(/\$([\d,]+(?:\.\d{2})?)/)?.[1]?.replace(/,/g, "") ?? ""),
+            category: categoryFor(moving.title.toLowerCase()) === "Other" ? "Insurance" : categoryFor(moving.title.toLowerCase()) }}
+          onClose={() => setMoving(null)}
+          onSave={async (form) => {
+            const a = moving; setMoving(null);
+            await fin.addBill({ ...form, source: a.source === "email" ? "email" : "manual", external_id: a.external_id || null });
+            await fin.deleteAppointment(a.id);
+            if (a.source === "email") await saveRule(a.title, { kind: "bill", category: form.category });
+          }} />
+      )}
       {adding && <AppointmentForm onClose={() => setAdding(false)} onSave={async (a) => { await fin.addAppointment(a); setAdding(false); }} />}
     </div>
   );
