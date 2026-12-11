@@ -7,7 +7,7 @@ import { autoAddOn, setAutoAdd, sortAndAdd, addItems, undoItems, loadPending, sa
 import { IMAP_PRESETS, presetFor } from "../email/imap.js";
 import { parseEmail } from "../email/parser.js";
 import { sampleEmails } from "../sampleData.js";
-import { CATEGORIES, money, fmtDay } from "../util.js";
+import { CATEGORIES, money } from "../util.js";
 import { Panel, Modal } from "./parts.jsx";
 
 const PROVIDER_LABEL = { microsoft: "Outlook / MSN", google: "Gmail", imap: "IMAP" };
@@ -145,7 +145,7 @@ export default function EmailImport() {
 
 function Review({ items: initial, onDone }) {
   const fin = useFinance();
-  const [items, setItems] = useState(() => initial.map((i) => ({ ...i, keep: false })));
+  const [items, setItems] = useState(() => initial.map((i) => ({ ...i, keep: !!(i.date && i.dateGuessed && i.amount != null) })));
   const set = (k, patch) => setItems(items.map((x) => (x.emailId === k ? { ...x, ...patch } : x)));
   if (!items.length) return <div className="notice" style={{ marginTop: 12 }}>No new bills or appointments found. <button className="linkbtn" onClick={onDone}>OK</button></div>;
 
@@ -173,7 +173,12 @@ function Review({ items: initial, onDone }) {
             </div>
             <div style={{ textAlign: "right" }} className="small">
               {i.amount != null && <div className="num" style={{ fontWeight: 650 }}>{money(i.amount)}</div>}
-              {i.date ? <div className="muted">{fmtDay(i.date)}</div> : <input type="date" className="input" style={{ padding: "4px 6px", width: 140 }} aria-label="Due date" onChange={(e) => set(i.emailId, { date: e.target.value, keep: true })} />}
+              <div className={i.date && !i.dateGuessed ? "muted" : "tiny muted"} style={{ marginTop: 2 }}>
+                {!i.date ? "No due date found. Pick one:" : i.dateGuessed ? "Kitty's guess, check it:" : i.kind === "appointment" ? "On" : "Due"}
+              </div>
+              <input type="date" className="input" style={{ padding: "4px 6px", width: 150 }} value={i.date || ""}
+                aria-label={i.kind === "appointment" ? "Date" : "Due date"}
+                onChange={(e) => set(i.emailId, { date: e.target.value, dateGuessed: false, keep: !!e.target.value })} />
             </div>
           </div>
         ))}

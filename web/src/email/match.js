@@ -6,7 +6,8 @@ export function confident(i) {
   if (!i.date) return false;
   if (i.kind === "appointment") return daysFromToday(i.date) >= 0;
   // An old due date in an old email was most likely paid already, so the user decides.
-  return i.amount != null && daysFromToday(i.date) >= -3;
+  // A date Kitty only guessed at (no "due" wording near it) is shown for the user to confirm.
+  return i.amount != null && !i.dateGuessed && daysFromToday(i.date) >= -3;
 }
 
 const key = (name) => (name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
