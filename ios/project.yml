@@ -22,6 +22,7 @@ targets:
         UILaunchScreen: {}
         NSFaceIDUsageDescription: Kitty uses Face ID to keep your bills and accounts private.
         GIDClientID: $(GOOGLE_CLIENT_ID)
+        MSClientID: $(MS_CLIENT_ID)
         CFBundleURLTypes:
           - CFBundleURLSchemes: [$(GOOGLE_REVERSED_CLIENT_ID)]
     settings:
@@ -33,3 +34,5 @@ targets:
         # Paste your iOS OAuth client ID from Google Cloud (see README), then re-run xcodegen.
         GOOGLE_CLIENT_ID: PASTE_YOUR_ID.apps.googleusercontent.com
         GOOGLE_REVERSED_CLIENT_ID: com.googleusercontent.apps.PASTE_YOUR_ID
+        # Microsoft app (Application) client ID for Outlook mail; see README.
+        MS_CLIENT_ID: PASTE_YOUR_MS_CLIENT_ID

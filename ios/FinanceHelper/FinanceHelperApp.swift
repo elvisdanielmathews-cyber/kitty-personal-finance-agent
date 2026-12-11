@@ -4,9 +4,16 @@ import GoogleSignIn
 @main
 struct FinanceHelperApp: App {
     @State private var store = FinanceStore()
-    @State private var gmail = GmailService()
+    @State private var gmail: GmailService
+    @State private var mail: MailAccounts
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let g = GmailService()
+        _gmail = State(initialValue: g)
+        _mail = State(initialValue: MailAccounts(gmail: g))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -26,6 +33,7 @@ struct FinanceHelperApp: App {
             .animation(.easeInOut(duration: 0.2), value: lock.hasOnboarded)
             .environment(store)
             .environment(gmail)
+            .environment(mail)
             .environment(lock)
             .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
             .task { await gmail.restore() }

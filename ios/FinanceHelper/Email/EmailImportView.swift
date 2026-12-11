@@ -3,45 +3,59 @@ import SwiftUI
 /// Connect Gmail, scan for bills and appointments, review what was found, then add it.
 struct EmailImportView: View {
     @Environment(FinanceStore.self) private var store
-    @Environment(GmailService.self) private var gmail
+    @Environment(MailAccounts.self) private var mail
     @Environment(AppLock.self) private var lock
     @Environment(\.dismiss) private var dismiss
     @State private var found: [ExtractedItem] = []
     @State private var selected: Set<String> = []
     @State private var scanned = false
     @State private var days = 90
+    @State private var imapPreset: IMAPPreset?
 
     var body: some View {
         @Bindable var store = store
         NavigationStack {
             List {
                 Section {
-                    if let email = gmail.signedInEmail {
-                        LabeledContent("Gmail", value: email)
+                    ForEach(mail.allAccounts) { a in
+                        HStack {
+                            Image(systemName: "envelope").foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading) {
+                                Text(a.address).lineLimit(1)
+                                Text(a.provider).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .swipeActions { Button("Remove", role: .destructive) { mail.remove(a) } }
+                    }
+                    Menu {
+                        Button("Gmail") { Task { await mail.addGmail() } }
+                        Button("Outlook, Hotmail or Live") { Task { await mail.addOutlook() } }
+                        ForEach(IMAPPreset.all.filter { !$0.name.hasPrefix("Gmail") }) { p in
+                            Button(p.name == "Other" ? "Other email (IMAP)" : p.name) { imapPreset = p }
+                        }
+                    } label: {
+                        Label("Add email account", systemImage: "plus.circle")
+                    }
+                    if !mail.allAccounts.isEmpty {
                         Picker("Look back", selection: $days) {
                             Text("30 days").tag(30); Text("90 days").tag(90); Text("1 year").tag(365)
                         }
                         Button {
                             Task {
-                                found = await gmail.scan(days: days, skip: store.seenEmailIDs)
+                                found = await mail.scanAll(days: days, skip: store.seenEmailIDs)
                                 selected = Set(found.filter { $0.kind == .appointment || $0.date != nil }.map(\.id))
                                 scanned = true
                             }
                         } label: {
                             HStack {
-                                Text(gmail.isWorking ? gmail.progress : "Scan inbox for bills")
-                                if gmail.isWorking { Spacer(); ProgressView() }
+                                Text(mail.isScanning ? (mail.progress.isEmpty ? "Scanning" : mail.progress) : "Scan all inboxes for bills")
+                                if mail.isScanning { Spacer(); ProgressView() }
                             }
                         }
-                        .disabled(gmail.isWorking)
-                        Button("Disconnect Gmail", role: .destructive) { gmail.signOut(); found = [] }
-                    } else {
-                        Button { Task { await gmail.signIn() } } label: {
-                            Label("Connect Gmail", systemImage: "envelope")
-                        }
+                        .disabled(mail.isScanning)
                     }
-                } header: { Text("Email") } footer: {
-                    Text("Read-only access. The app looks for bills, statements, insurance notices and appointments, and never sends, changes or deletes mail. Emails are read on your phone; nothing is sent to any server.")
+                } header: { Text("Email accounts") } footer: {
+                    Text("Read-only. Kitty looks for bills, statements, insurance notices and appointments, and never sends, changes or deletes mail. Mail is read on your phone; passwords stay in your iPhone's Keychain.")
                 }
 
                 if scanned {
@@ -78,9 +92,10 @@ struct EmailImportView: View {
                     Button("Add \(selected.count)") { add() }.disabled(selected.isEmpty)
                 }
             }
-            .alert("Gmail", isPresented: Binding(get: { gmail.errorMessage != nil }, set: { if !$0 { gmail.errorMessage = nil } })) {
+            .alert("Email", isPresented: Binding(get: { mail.errorMessage != nil }, set: { if !$0 { mail.errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
-            } message: { Text(gmail.errorMessage ?? "") }
+            } message: { Text(mail.errorMessage ?? "") }
+            .sheet(item: $imapPreset) { AddIMAPAccountView(preset: $0) }
         }
     }
 
