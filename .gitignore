@@ -1,0 +1,11 @@
+.DS_Store
+ios/*.xcodeproj/
+ios/build/
+ios/Support/Info.plist
+xcuserdata/
+DerivedData/
+*.xcuserstate
+backend/supabase/.temp/
+backend/supabase/.branches/
+.env
+.env.*

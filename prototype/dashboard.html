@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finance helper dashboard</title>
+<meta name="claude:search" content="A personal finance dashboard prototype showing bills due over the next 30 days, credit card balances and utilization, upcoming appointments, spending against budget by category, and AI-style advice. Bills can be filtered by category, marked paid, and given reminders. Neutral off-white and charcoal styling with a slate blue accent, in the style of an iOS app, filled with sample data.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3f0,#111112);--ink:light-dark(#1c1c1e,#f2f2f2);--mute:light-dark(#6c6b68,#a2a19d);--pan:light-dark(#ffffff,#1c1c1e);--line:light-dark(#e2e0db,#2e2e30);--teal:light-dark(#3d5a73,#93b1cc);--cl:light-dark(#b3402a,#f08a73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.band+.band{border-top:1px solid var(--line)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-weight:600}
+header span{color:var(--mute);font-weight:400;font-size:15px}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;font-weight:800;margin:18px 0 22px;max-width:22ch}
+h2{font-size:24px;line-height:1.15;font-weight:800;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 28px;margin-bottom:26px}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.figs small{color:var(--mute);font-size:14px}
+.figs .bad b{color:var(--cl)}
+.chart{display:flex;align-items:flex-end;gap:3px;height:clamp(150px,22vw,230px);border-bottom:2px solid var(--ink);position:relative}
+.chart div{flex:1;background:var(--teal);border-radius:3px 3px 0 0;min-height:2px;position:relative;cursor:default}
+.chart div.z{background:var(--line)}
+.chart div.od{background:var(--cl)}
+.chart div:hover{outline:2px solid var(--ink)}
+.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
+.tip{font-size:14px;color:var(--mute);margin-top:10px;min-height:1.5em}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+button{font:inherit;font-size:15px;color:inherit;background:var(--pan);border:1px solid var(--line);border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rows{background:var(--pan);border-radius:10px;overflow:hidden}
+.row{display:grid;grid-template-columns:76px minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.when{font-weight:600;font-size:14px;line-height:1.25}
+.when i{display:block;font-style:normal;color:var(--mute);font-weight:400;font-size:13px}
+.od .when{color:var(--cl)}
+.nm{font-weight:600}.nm small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.amt{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.act{display:flex;gap:6px}
+.act button{padding:0 12px;font-size:14px}
+.row.paid{opacity:.5}.row.paid .amt{text-decoration:line-through}
+.tag{display:inline-block;font-size:13px;color:var(--teal);font-weight:600;margin-left:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px 48px}
+.card{padding:14px 0;border-bottom:1px solid var(--line)}
+.card:last-child{border-bottom:0}
+.ct{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:600}
+.bar{height:12px;background:var(--line);border-radius:6px;margin:8px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--teal);border-radius:6px}
+.bar i.hot{background:var(--cl)}
+.meta{font-size:14px;color:var(--mute);display:flex;gap:4px 16px;flex-wrap:wrap}
+.ap{display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ap:last-child{border-bottom:0}
+.dt{background:var(--ink);color:var(--bg);border-radius:8px;text-align:center;padding:6px 0;line-height:1.1;font-weight:800;font-size:22px}
+.dt small{display:block;font-size:13px;font-weight:600}
+.sp{display:grid;grid-template-columns:110px minmax(0,1fr) 120px;gap:10px;align-items:center;padding:7px 0;font-size:15px}
+.sp .bar{margin:0;position:relative;overflow:visible}
+.sp .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.sp span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.over{color:var(--cl);font-weight:600}
+ol{margin:0;padding-left:22px}ol li{margin-bottom:12px;padding-left:4px}ol b{font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+details{margin-top:14px;font-size:15px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:160px;font:14px/1.4 ui-monospace,monospace;background:var(--pan);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+@media(max-width:600px){.row{grid-template-columns:64px minmax(0,1fr) auto}.act{grid-column:2/-1}.sp{grid-template-columns:90px minmax(0,1fr) 96px;font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style></head><body>
+<section class="band"><div class="in">
+<header>Finance helper <span id="today"></span></header>
+<h1 id="hl">Loading your bills</h1>
+<div class="figs" id="figs"></div>
+<div class="chart" id="chart" aria-label="Amount due each day for the next 30 days"></div>
+<div class="ax"><span>Today</span><span>+1 week</span><span>+2 weeks</span><span>+3 weeks</span><span>+30 days</span></div>
+<div class="tip" id="tip">Hover or tap a day to see what is due.</div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Bills to pay</h2><p class="sub">Insurance, housing, tax, utilities, cards, car, installments and subscriptions in one list, soonest first.</p>
+<div class="chips" id="chips"></div>
+<div class="rows" id="bills"></div>
+</div></section>
+
+<section class="band"><div class="in two">
+<div><h2>Credit cards</h2><p class="sub" id="cardsub"></p><div id="cards"></div></div>
+<div><h2>Appointments</h2><p class="sub">Medical, dental, vision and other visits with expected costs.</p><div id="appts"></div></div>
+</div></section>
+
+<section class="band"><div class="in two">
+<div><h2>Spending this month</h2><p class="sub">Spent so far against each budget. The black tick is where you should be by today.</p><div id="spend"></div></div>
+<div><h2>What to focus on</h2><p class="sub">Advice from your finance agent, refreshed each time new bills or transactions arrive.</p><ol id="advice"></ol></div>
+</div></section>
+
+<section class="band"><div class="in">
+<p class="note">All names, amounts and dates on this page are sample data. Paid marks and reminders are kept only in this browser.</p>
+<details><summary>Try it with your own bills</summary>
+<p class="note">Paste a JSON list like the one below. "d" is days from today; negative means overdue.</p>
+<textarea id="json" aria-label="Bills as JSON"></textarea>
+<p><button id="load">Load these bills</button> <span class="note" id="msg"></span></p></details>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const now=new Date();now.setHours(0,0,0,0);
+const day=d=>{const x=new Date(now);x.setDate(x.getDate()+d);return x};
+const fmt=d=>day(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const wk=d=>day(d).toLocaleDateString('en-US',{weekday:'short'});
+let bills=[
+{n:'Electricity',c:'Utilities',a:118.4,d:-1},
+{n:'Streaming video',c:'Subscriptions',a:15.49,d:2,auto:1},
+{n:'Medical insurance premium',c:'Insurance',a:412,d:3},
+{n:'Dental insurance',c:'Insurance',a:38,d:3},
+{n:'Vision insurance',c:'Insurance',a:14,d:3},
+{n:'Mortgage',c:'Housing',a:2140,d:5,auto:1},
+{n:'Laptop pay-later, 3 of 6',c:'Installments',a:216.5,d:6},
+{n:'Water and sewer',c:'Utilities',a:64.2,d:8},
+{n:'HOA dues',c:'Housing',a:185,d:9},
+{n:'Travel card statement',c:'Credit cards',a:1284.33,d:10},
+{n:'Music streaming',c:'Subscriptions',a:11.99,d:11,auto:1},
+{n:'Car payment, 29 of 60',c:'Auto',a:489,d:12,auto:1},
+{n:'Internet',c:'Utilities',a:70,d:14,auto:1},
+{n:'Cloud storage',c:'Subscriptions',a:2.99,d:16,auto:1},
+{n:'Auto insurance',c:'Insurance',a:156,d:17},
+{n:'Cashback card statement',c:'Credit cards',a:642.1,d:19},
+{n:'Phone installment, 14 of 24',c:'Installments',a:41.67,d:20},
+{n:'Gym membership',c:'Subscriptions',a:39.99,d:22,auto:1},
+{n:'Estimated tax, Q4',c:'Tax',a:1200,d:28},
+{n:'Property tax, 2nd half',c:'Tax',a:2310,d:45}];
+const cards=[
+{n:'Travel card',l:'4821',lim:12000,bal:3420,st:1284.33,min:35,d:10,mtd:1980,apr:24.99},
+{n:'Cashback card',l:'0937',lim:6000,bal:4410,st:642.1,min:45,d:19,mtd:1310,apr:27.49},
+{n:'Store card',l:'2210',lim:2500,bal:180,st:0,min:0,d:24,mtd:180,apr:29.99}];
+const appts=[
+{n:'Dental cleaning',d:4,w:'9:30 AM',x:'Covered by dental plan, $25 copay expected'},
+{n:'Car service, 30k miles',d:9,w:'8:00 AM',x:'Dealer estimate about $140'},
+{n:'Eye exam',d:15,w:'4:15 PM',x:'Vision plan, $10 copay; frames allowance $150'},
+{n:'Annual physical',d:27,w:'11:00 AM',x:'Preventive visit, $0 expected'},
+{n:'Tax prep with accountant',d:40,w:'2:00 PM',x:'Bring 1099s and mortgage interest statement'}];
+const spend=[['Groceries',612,700],['Dining out',488,300],['Gas',164,220],['Shopping',530,400],['Entertainment',96,150],['Health',80,150],['Household',142,200]];
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify(v))}catch(e){return{}}};
+let paid=store('fh-paid'),rem=store('fh-rem'),cat='All';
+const key=b=>b.n+'|'+b.c;
+function top(){
+  const open=bills.filter(b=>!paid[key(b)]);
+  const od=open.filter(b=>b.d<0),soon=open.filter(b=>b.d>=0&&b.d<=14);
+  const sum=a=>a.reduce((s,b)=>s+b.a,0);
+  $('today').textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  $('hl').textContent=money(Math.round(sum(soon)))+' is due in the next two weeks'+(od.length?', and '+od.length+' bill'+(od.length>1?'s are':' is')+' overdue':'');
+  const bal=cards.reduce((s,c)=>s+c.bal,0),lim=cards.reduce((s,c)=>s+c.lim,0);
+  const sp=spend.reduce((s,x)=>s+x[1],0),bu=spend.reduce((s,x)=>s+x[2],0);
+  $('figs').innerHTML=[[money(sum(od)),'Overdue now',od.length],[money(Math.round(sum(soon))),soon.length+' bills in 14 days'],[money(bal),'Card balances, '+Math.round(bal/lim*100)+'% of limits'],[money(sp),'Spent this month of '+money(bu)+' budget']].map(f=>'<div class="'+(f[2]?'bad':'')+'"><b>'+f[0]+'</b><small>'+esc(f[1])+'</small></div>').join('');
+  const days=Array.from({length:31},(_,i)=>open.filter(b=>(i===0?b.d<=0:b.d===i)));
+  const mx=Math.max(...days.map(sum),1);
+  $('chart').innerHTML=days.map((bs,i)=>{const t=sum(bs);return '<div class="'+(t?'':'z')+(bs.some(b=>b.d<0)?' od':'')+'" data-i="'+i+'" style="height:'+Math.max(t/mx*100,1)+'%" tabindex="0"></div>'}).join('');
+  $('chart').onmouseover=$('chart').onfocusin=$('chart').onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;const bs=days[i];$('tip').textContent=(i==0?'Today and overdue':wk(+i)+' '+fmt(+i))+': '+(bs.length?bs.map(b=>b.n+' '+money(b.a)).join(', '):'nothing due')};
+}
+function list(){
+  const cats=['All',...new Set(bills.map(b=>b.c))];
+  $('chips').innerHTML=cats.map(c=>'<button class="'+(c===cat?'on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>').join('');
+  const bs=bills.filter(b=>cat==='All'||b.c===cat).sort((a,b)=>a.d-b.d);
+  $('bills').innerHTML=bs.map(b=>{const k=esc(key(b)),p=paid[key(b)],r=rem[key(b)];
+   return '<div class="row'+(b.d<0&&!p?' od':'')+(p?' paid':'')+'"><div class="when">'+(b.d<0?'Overdue':b.d===0?'Today':fmt(b.d))+'<i>'+(b.d<0?(-b.d)+' day late':b.d===0?'':'in '+b.d+' day'+(b.d>1?'s':''))+'</i></div><div class="nm">'+esc(b.n)+(b.auto?'<span class="tag">Autopay</span>':'')+'<small>'+esc(b.c)+(r?' · reminder 3 days before':'')+'</small></div><div class="amt">'+money(b.a)+'</div><div class="act"><button data-r="'+k+'" aria-pressed="'+!!r+'" class="'+(r?'on':'')+'">'+(r?'Reminder on':'Remind me')+'</button><button data-p="'+k+'">'+(p?'Undo':'Mark paid')+'</button></div></div>'}).join('');
+}
+$('chips').onclick=e=>{if(e.target.dataset.c){cat=e.target.dataset.c;list()}};
+$('bills').onclick=e=>{const t=e.target;if(t.dataset.p){paid[t.dataset.p]?delete paid[t.dataset.p]:paid[t.dataset.p]=1;store('fh-paid',paid);top();list()}if(t.dataset.r){rem[t.dataset.r]?delete rem[t.dataset.r]:rem[t.dataset.r]=1;store('fh-rem',rem);list()}};
+function rest(){
+  const bal=cards.reduce((s,c)=>s+c.bal,0),mtd=cards.reduce((s,c)=>s+c.mtd,0);
+  $('cardsub').textContent=money(mtd)+' charged across all cards this month.';
+  $('cards').innerHTML=cards.map(c=>{const u=c.bal/c.lim*100;return '<div class="card"><div class="ct"><span>'+esc(c.n)+' ending '+esc(c.l)+'</span><span>'+money(c.bal)+' of '+money(c.lim)+'</span></div><div class="bar"><i class="'+(u>30?'hot':'')+'" style="width:'+u+'%"></i></div><div class="meta"><span'+(u>30?' class="over"':'')+'>'+Math.round(u)+'% used</span><span>Spent this month '+money(c.mtd)+'</span><span>'+(c.st?'Statement '+money(c.st)+', minimum '+money(c.min)+', due '+fmt(c.d):'No statement balance')+'</span><span>APR '+c.apr+'%</span></div></div>'}).join('');
+  $('appts').innerHTML=appts.map(a=>'<div class="ap"><div class="dt"><small>'+day(a.d).toLocaleDateString('en-US',{month:'short'})+'</small>'+day(a.d).getDate()+'</div><div><div class="nm">'+esc(a.n)+'<small>'+wk(a.d)+', '+esc(a.w)+'</small></div><div class="meta">'+esc(a.x)+'</div></div></div>').join('');
+  const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),pace=now.getDate()/dim*100;
+  $('spend').innerHTML=spend.map(([n,s,b])=>{const o=s>b;return '<div class="sp"><span>'+esc(n)+'</span><div class="bar"><i class="'+(o?'hot':'')+'" style="width:'+Math.min(s/b*100,100)+'%"></i><u style="left:'+pace+'%"></u></div><span class="'+(o?'over':'')+'">'+money(s)+' / '+money(b)+'</span></div>'}).join('');
+  const subs=bills.filter(b=>b.c==='Subscriptions'),st=subs.reduce((s,b)=>s+b.a,0);
+  const cb=cards[1],need=Math.ceil(cb.bal-cb.lim*.3);
+  $('advice').innerHTML=[
+   '<b>Pay the electricity bill today.</b> It is a day past due, and most utilities add a late fee after a short grace period.',
+   '<b>Put an extra '+money(need)+' toward the cashback card.</b> It is at '+Math.round(cb.bal/cb.lim*100)+'% of its limit and has your highest APR among cards with a balance; under 30% helps your credit score.',
+   '<b>Dining out is '+money(488-300)+' over budget</b> and shopping is '+money(530-400)+' over. Holding both flat for the rest of the month keeps you within your total budget.',
+   '<b>Medical, dental and vision premiums all land on '+fmt(3)+'</b>, '+money(464)+' together, two days before the mortgage. Keep that week\'s cash in checking.',
+   '<b>Subscriptions cost '+money(Math.round(st*100)/100)+' a month.</b> The gym is the largest at $39.99; cancel it if you are not using it.',
+   '<b>Set aside '+money(1200)+' for the Q4 estimated tax</b> due '+fmt(28)+', and '+money(2310)+' for the property tax after that.'
+  ].map(x=>'<li>'+x+'</li>').join('');
+}
+$('json').value=JSON.stringify(bills.slice(0,3),null,1);
+$('load').onclick=()=>{try{const v=JSON.parse($('json').value);if(!Array.isArray(v))throw 0;bills=v.filter(b=>b&&b.n&&b.c&&isFinite(b.a)&&isFinite(b.d)).map(b=>({n:String(b.n),c:String(b.c),a:+b.a,d:Math.round(+b.d),auto:!!b.auto}));cat='All';top();list();rest();$('msg').textContent='Loaded '+bills.length+' bills.'}catch(e){$('msg').textContent='That is not a valid list. Each bill needs n, c, a and d.'}};
+top();list();rest();
+}
+</script></body></html>
