@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseEmail, amountIn, categoryFor } from "../src/email/parser.js";
+
+const recv = new Date(2026, 11, 10);
+
+test("utility bill with amount and due date", () => {
+  const r = parseEmail({ id: "1", from: "Lakeside Power <b@x.com>", subject: "Your bill", received: recv,
+    text: "Amount due: $96.12. Payment due date: December 20, 2026." });
+  assert.equal(r.kind, "bill");
+  assert.equal(r.amount, 96.12);
+  assert.equal(r.date, "2026-12-20");
+  assert.equal(r.category, "Utilities");
+  assert.equal(r.name, "Lakeside Power");
+});
+
+test("autopay car loan with numeric date", () => {
+  const r = parseEmail({ id: "2", from: "Auto Finance <a@x.com>", subject: "Auto loan", received: recv,
+    text: "Your car payment of $489.00 will be withdrawn on 12/22/2026." });
+  assert.equal(r.amount, 489);
+  assert.equal(r.date, "2026-12-22");
+  assert.equal(r.autopay, true);
+  assert.equal(r.category, "Auto");
+});
+
+test("appointment with time and no year rolls into next year when needed", () => {
+  const r = parseEmail({ id: "3", from: "Dental <d@x.com>", subject: "Appointment reminder", received: recv,
+    text: "Your appointment scheduled for Jan 6 at 2:30 PM." });
+  assert.equal(r.kind, "appointment");
+  assert.equal(r.date, "2027-01-06");
+  assert.equal(new Date(r.startsAt).getHours(), 14);
+});
+
+test("marketing email is ignored", () => {
+  assert.equal(parseEmail({ id: "4", from: "Deals <n@x.com>", subject: "Big sale", received: recv, text: "Save $40 this weekend" }), null);
+});
+
+test("amount prefers labels and handles thousands", () => {
+  assert.equal(amountIn("Fee $5. Statement balance: $1,284.33"), 1284.33);
+  assert.equal(categoryFor("your hoa dues"), "Housing");
+});
