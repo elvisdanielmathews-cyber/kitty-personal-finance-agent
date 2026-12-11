@@ -22,6 +22,25 @@ final class FinanceStore {
     /// Email message ids already imported or dismissed, so a rescan doesn't offer them again.
     private(set) var seenEmailIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenEmailIDs") ?? [])
 
+    /// Called after any change worth saving to the server.
+    var onChange: (() -> Void)?
+    var onDelete: ((String) -> Void)?
+
+    /// Adds bills from the server that aren't on this phone yet, and applies their paid/reminder state.
+    func mergeRemote(_ remote: [(bill: Bill, paid: Bool, remind: Bool)]) {
+        let have = Set(importedBills.compactMap(\.emailID))
+        let fresh = remote.filter { !have.contains($0.bill.emailID ?? "") }.map(\.bill)
+        importedBills += fresh
+        for r in remote {
+            let k = key(r.bill)
+            if r.paid { paidKeys.insert(k) }
+            if r.remind { reminderKeys.insert(k) }
+        }
+        FinanceStore.save(importedBills, "importedBills")
+        UserDefaults.standard.set(Array(paidKeys), forKey: "paidKeys")
+        UserDefaults.standard.set(Array(reminderKeys), forKey: "reminderKeys")
+    }
+
     func importFromEmail(bills newBills: [Bill], appointments newAppts: [Appointment], seen ids: [String]) {
         importedBills += newBills
         importedAppointments += newAppts
@@ -29,11 +48,13 @@ final class FinanceStore {
         FinanceStore.save(importedBills, "importedBills")
         FinanceStore.save(importedAppointments, "importedAppointments")
         UserDefaults.standard.set(Array(seenEmailIDs), forKey: "seenEmailIDs")
+        onChange?()
     }
 
     func deleteImported(_ bill: Bill) {
         importedBills.removeAll { $0.id == bill.id }
         FinanceStore.save(importedBills, "importedBills")
+        if let ext = bill.emailID { onDelete?(ext) }
     }
 
     func clearImported() {
@@ -75,6 +96,7 @@ final class FinanceStore {
             cancelReminder(for: bill)
         }
         UserDefaults.standard.set(Array(paidKeys), forKey: "paidKeys")
+        onChange?()
     }
 
     func toggleReminder(_ bill: Bill) async {
@@ -100,6 +122,7 @@ final class FinanceStore {
             reminderKeys.insert(k)
         }
         UserDefaults.standard.set(Array(reminderKeys), forKey: "reminderKeys")
+        onChange?()
     }
 
     private func cancelReminder(for bill: Bill) {

@@ -4,6 +4,7 @@ import SwiftUI
 struct EmailImportView: View {
     @Environment(FinanceStore.self) private var store
     @Environment(MailAccounts.self) private var mail
+    @Environment(CloudSync.self) private var cloud
     @Environment(AppLock.self) private var lock
     @Environment(\.dismiss) private var dismiss
     @State private var found: [ExtractedItem] = []
@@ -72,6 +73,21 @@ struct EmailImportView: View {
                         if !found.isEmpty { Text("Check the name, amount and date, then add the ones you want. Items without a due date are unticked.") }
                     }
                 }
+
+                Section {
+                    if !CloudSync.isConfigured {
+                        Text("Server not set up yet").foregroundStyle(.secondary)
+                    } else if let e = cloud.userEmail {
+                        LabeledContent("Signed in", value: e)
+                        if let t = cloud.lastSync {
+                            LabeledContent("Last synced", value: t.formatted(date: .omitted, time: .shortened))
+                        }
+                    } else {
+                        Text("Sign in with Google to back up your bills and use Kitty on more than one device.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let e = cloud.errorMessage { Text(e).font(.footnote).foregroundStyle(Theme.alert) }
+                } header: { Text("Kitty account") }
 
                 Section("Security") {
                     @Bindable var lock = lock

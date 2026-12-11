@@ -6,6 +6,7 @@ struct FinanceHelperApp: App {
     @State private var store = FinanceStore()
     @State private var gmail: GmailService
     @State private var mail: MailAccounts
+    @State private var cloud = CloudSync()
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -34,13 +35,38 @@ struct FinanceHelperApp: App {
             .environment(store)
             .environment(gmail)
             .environment(mail)
+            .environment(cloud)
             .environment(lock)
             .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
-            .task { await gmail.restore() }
+            .task {
+                await gmail.restore()
+                await cloud.restore()
+                store.onChange = { [store, cloud] in
+                    Task { await cloud.push(store.importedBills, paid: store.isPaid, remind: store.hasReminder) }
+                }
+                store.onDelete = { [cloud] ext in Task { await cloud.delete(externalID: ext) } }
+                await syncDown()
+            }
+            .onChange(of: gmail.signedInEmail) { _, email in
+                guard email != nil, cloud.userEmail == nil else { return }
+                Task {
+                    await cloud.signInWithGoogle()
+                    await syncDown()
+                }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { lock.lock() }
         }
+    }
+}
+
+extension FinanceHelperApp {
+    /// Pull what's on the server, then push anything only this phone has.
+    @MainActor func syncDown() async {
+        guard let remote = await cloud.pull() else { return }
+        store.mergeRemote(remote)
+        await cloud.push(store.importedBills, paid: store.isPaid, remind: store.hasReminder)
     }
 }
 
