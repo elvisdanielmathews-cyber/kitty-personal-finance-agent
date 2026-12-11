@@ -4,7 +4,7 @@ The same Kitty as the iPhone app, in the browser. Works on phones and computers,
 It uses the same Supabase database as the iPhone app, so bills added in one show up in the other.
 
 ## What's in it
-- **Welcome screen:** sign in with Microsoft, Google or an emailed link, or look around with sample data.
+- **Welcome screen:** create an account or log in with email and password (with "Forgot password"), or look around with sample data. Microsoft/Google sign-in buttons appear when listed in `VITE_AUTH_PROVIDERS`.
 - **Home:** Kitty, one big "due in the next two weeks" number, an overdue bar, the next three bills and the next appointment.
 - **Bills, Appointments, Cards, Insights:** the details (30-day chart, spending vs budget, suggestions).
 - **Settings:** connect email, reminders, budgets, bank linking (Plaid), sign out.

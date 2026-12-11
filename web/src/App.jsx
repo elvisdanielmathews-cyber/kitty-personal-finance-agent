@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Home, ReceiptText, CalendarDays, CreditCard, ChartColumn, Settings } from "lucide-react";
-import { supabase } from "./supabase.js";
+import { supabase, openedFromPasswordReset } from "./supabase.js";
 import { hasSupabase } from "./config.js";
 import { FinanceProvider, useFinance } from "./store.jsx";
 import Kitty from "./Kitty.jsx";
-import Welcome from "./views/Welcome.jsx";
+import Welcome, { NewPassword } from "./views/Welcome.jsx";
 import HomeView from "./views/Home.jsx";
 import BillsView from "./views/Bills.jsx";
 import AppointmentsView from "./views/Appointments.jsx";
@@ -37,6 +37,7 @@ export default function App() {
   // mode: null while checking, "welcome", "sample" or "account"
   const [mode, setMode] = useState(null);
   const [user, setUser] = useState(null);
+  const [recovering, setRecovering] = useState(openedFromPasswordReset);
 
   useEffect(() => {
     if (!supabase) { setMode(localStorage.getItem("kitty.mode") === "sample" ? "sample" : "welcome"); return; }
@@ -44,7 +45,8 @@ export default function App() {
       if (data.session) { setUser(data.session.user); setMode("account"); }
       else setMode(localStorage.getItem("kitty.mode") === "sample" ? "sample" : "welcome");
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setRecovering(true);
       setUser(session?.user ?? null);
       if (session) setMode("account");
     });
@@ -52,6 +54,7 @@ export default function App() {
   }, []);
 
   if (mode === null) return <div className="welcome"><Kitty size={110} /></div>;
+  if (recovering && mode === "account") return <NewPassword onDone={() => { setRecovering(false); window.location.hash = "#/home"; }} />;
   if (mode === "welcome") return <Welcome onSample={() => { localStorage.setItem("kitty.mode", "sample"); setMode("sample"); }} />;
 
   const leave = async () => {
