@@ -7,6 +7,8 @@ export const config = {
   supabaseAnonKey: clean(env.VITE_SUPABASE_ANON_KEY),
   msClientId: clean(env.VITE_MS_CLIENT_ID),
   googleClientId: clean(env.VITE_GOOGLE_CLIENT_ID),
+  // Sign-in providers switched on in Supabase (Authentication > Providers), e.g. "azure,google".
+  authProviders: clean(env.VITE_AUTH_PROVIDERS).split(",").map((s) => s.trim()).filter(Boolean),
 };
 
 export const hasSupabase = !config.demoOnly && !!(config.supabaseUrl && config.supabaseAnonKey);

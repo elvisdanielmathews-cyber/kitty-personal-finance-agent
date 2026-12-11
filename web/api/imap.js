@@ -18,9 +18,13 @@ function isPrivate(ip) {
   return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
 }
 
+// Public project URL and publishable key (same as web/.env.production); Vercel settings can override them.
+const DEFAULT_URL = "https://sgsyyopppcteovprydpl.supabase.co";
+const DEFAULT_KEY = "sb_publishable_y2rWO9WKG92Exi2CtBFWpA_JOWtWVXL";
+
 async function signedIn(req) {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_URL;
+  const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || DEFAULT_KEY;
   const token = (req.headers.authorization || "").replace(/^Bearer /i, "");
   if (!url || !key || !token) return false;
   const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });

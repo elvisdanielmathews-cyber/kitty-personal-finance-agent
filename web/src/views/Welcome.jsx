@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Kitty from "../Kitty.jsx";
-import { hasSupabase } from "../config.js";
+import { hasSupabase, config } from "../config.js";
 import { signInWith, sendMagicLink } from "../supabase.js";
 
 const MicrosoftLogo = () => (
@@ -30,9 +30,9 @@ export default function Welcome({ onSample }) {
 
         {hasSupabase ? (
           <>
-            <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("azure"))}><MicrosoftLogo />Continue with Microsoft</button>
-            <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("google"))}><GoogleLogo />Continue with Google</button>
-            <div className="divider">or</div>
+            {config.authProviders.includes("azure") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("azure"))}><MicrosoftLogo />Continue with Microsoft</button>}
+            {config.authProviders.includes("google") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("google"))}><GoogleLogo />Continue with Google</button>}
+            {config.authProviders.length > 0 && <div className="divider">or</div>}
             <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); run(async () => { await sendMagicLink(email); return `Check ${email} for a sign-in link.`; }); }}>
               <label className="sr-only" htmlFor="em">Email</label>
               <input id="em" className="input" type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
