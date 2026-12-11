@@ -1,5 +1,5 @@
 // Adds the bills Kitty is sure about straight away and keeps the unclear ones for review.
-import { loadAccounts, scan, dismiss, dismissed } from "./accounts.js";
+import { syncAccounts, scan, dismiss, dismissed } from "./accounts.js";
 import { money } from "../util.js";
 import { confident, duplicate } from "./match.js";
 
@@ -71,8 +71,10 @@ export const markScanned = () => localStorage.setItem(LAST_SCAN, JSON.stringify(
  * adds the sure things and keeps the rest for review. Gmail and IMAP need a pop-up or password, so they wait for "Find bills".
  */
 export async function backgroundCheck(fin, days = 30) {
+  // Always sync the mailbox list, so it's saved to the account even on days nothing is scanned.
+  const all = await syncAccounts();
   if (!autoAddOn() || scannedRecently()) return null;
-  const accounts = loadAccounts().filter((a) => a.provider === "microsoft");
+  const accounts = all.filter((a) => a.provider === "microsoft");
   if (!accounts.length) return null;
   markScanned();
   const skip = new Set([...dismissed(), ...loadPending().map((i) => i.emailId),

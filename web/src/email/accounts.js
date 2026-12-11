@@ -2,12 +2,45 @@
 import { connectGoogle, fetchGoogle, disconnectGoogle } from "./google.js";
 import { fetchImap } from "./imap.js";
 import { parseEmail } from "./parser.js";
+import { supabase } from "../supabase.js";
 
 const KEY = "kitty.mailAccounts";
 const DISMISSED = "kitty.dismissedEmails";
 
 export const loadAccounts = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
-export const saveAccounts = (xs) => localStorage.setItem(KEY, JSON.stringify(xs));
+
+// The list of connected mailboxes (provider and address only, never passwords or tokens) is also kept on the
+// Kitty account, so it's still there after logging out and back in, or on another device.
+const listOnly = (xs) => xs.map(({ provider, address, accountId, host }) => ({ provider, address, accountId: accountId ?? null, host: host ?? null }));
+async function saveRemote(xs) {
+  if (!supabase) return;
+  const { data } = await supabase.auth.getSession();
+  if (data.session) await supabase.auth.updateUser({ data: { mail_accounts: listOnly(xs) } });
+}
+
+export function saveAccounts(xs) {
+  localStorage.setItem(KEY, JSON.stringify(xs));
+  saveRemote(xs).catch(() => {});
+}
+
+/** The signed-in user's mailboxes, from their Kitty account (falls back to this browser's copy when offline). */
+export async function syncAccounts() {
+  const local = loadAccounts();
+  if (!supabase) return local;
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (!data?.user) return local;
+    const remote = data.user.user_metadata?.mail_accounts;
+    if (!Array.isArray(remote)) { if (local.length) await saveRemote(local); return local; }
+    localStorage.setItem(KEY, JSON.stringify(remote));
+    return remote;
+  } catch { return local; }
+}
+
+/** On log out: forget this browser's copy so the next person to sign in here doesn't see it. */
+export function forgetLocalAccounts() {
+  ["kitty.mailAccounts", "kitty.pendingEmails", "kitty.lastEmailScan"].forEach((k) => localStorage.removeItem(k));
+}
 export const dismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(DISMISSED)) || []); } catch { return new Set(); } };
 export const dismiss = (ids) => localStorage.setItem(DISMISSED, JSON.stringify([...new Set([...dismissed(), ...ids])].slice(-2000)));
 
