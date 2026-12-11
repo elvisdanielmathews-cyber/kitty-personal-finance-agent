@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Mail, Trash2 } from "lucide-react";
 import { useFinance } from "../store.jsx";
 import { hasMicrosoft, hasGoogle, hasImap } from "../config.js";
-import { loadAccounts, saveAccounts, syncAccounts, connect, disconnect, scan, dismissed, dismiss } from "../email/accounts.js";
+import { loadAccounts, saveAccounts, syncAccounts, connect, disconnect, scan, dismissed, dismiss, undismiss } from "../email/accounts.js";
+import { aiEnabled } from "../email/ai.js";
 import { autoAddOn, setAutoAdd, sortAndAdd, addItems, undoItems, loadPending, savePending, markScanned } from "../email/autoImport.js";
 import { IMAP_PRESETS, presetFor } from "../email/imap.js";
 import { parseEmail } from "../email/parser.js";
@@ -29,6 +30,20 @@ export default function EmailImport() {
   const update = (xs) => { setAccounts(xs); saveAccounts(xs); };
   // Pick up the mailboxes saved on this Kitty account (connected earlier, or on another device).
   useEffect(() => { if (real) syncAccounts().then(setAccounts); }, [real]);
+  const [ai, setAi] = useState(false);
+  useEffect(() => { if (real) aiEnabled().then(setAi); }, [real]);
+  const fromEmail = [...fin.data.bills.filter((b) => b.source === "email" && !b.paid_at), ...fin.data.appointments.filter((a) => a.source === "email")];
+  const [confirmClear, setConfirmClear] = useState(false);
+  // Take out everything that came from email, so a fresh scan can sort it again.
+  const clearFromEmail = async () => {
+    setConfirmClear(false); setAdded(null); setFound(null);
+    setBusy(`Removing ${fromEmail.length} items…`);
+    for (const x of fromEmail) await ("due_date" in x ? fin.deleteBill(x.id) : fin.deleteAppointment(x.id));
+    undismiss(fromEmail.map((x) => x.external_id).filter(Boolean));
+    savePending([]);
+    localStorage.removeItem("kitty.lastEmailScan");
+    setBusy("");
+  };
   const skip = useMemo(() => new Set([...dismissed(), ...loadPending().map((i) => i.emailId), ...fin.data.bills.map((b) => b.external_id).filter(Boolean),
     ...fin.data.appointments.map((a) => a.external_id).filter(Boolean)]), [fin.data]);
 
@@ -78,7 +93,8 @@ export default function EmailImport() {
 
   return (
     <Panel title="Email">
-      <p className="small muted" style={{ marginTop: 0 }}>Kitty reads your email (read-only) for bills, statements and appointments. Email is read in your browser and isn't stored.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>Kitty reads your email (read-only) for bills, statements and appointments and skips ads and promotions. Email isn't stored.
+        {ai && " Emails that look like bills are read by Claude (Anthropic's AI) to pick out the payee, amount and due date."}</p>
 
       {accounts.length > 0 && (
         <div className="list" style={{ marginBottom: 10 }}>
@@ -128,6 +144,19 @@ export default function EmailImport() {
           {auto && accounts.some((a) => a.provider === "microsoft") && <span className="muted"> Outlook is also checked each time you open Kitty.</span>}</span>
       </label>
 
+      {real && fromEmail.length > 0 && (
+        <div className="row small" style={{ marginTop: 10, flexWrap: "wrap", gap: 8 }}>
+          {!confirmClear ? (
+            <button className="linkbtn" disabled={!!busy} onClick={() => setConfirmClear(true)}>Remove the {fromEmail.length} {fromEmail.length === 1 ? "item" : "items"} Kitty added from email</button>
+          ) : (
+            <>
+              <span>Remove {fromEmail.length} unpaid bills and appointments that came from email? Bills you added yourself stay.</span>
+              <button className="btn sm" onClick={() => setConfirmClear(false)}>Cancel</button>
+              <button className="btn sm primary" onClick={clearFromEmail}>Yes, remove them</button>
+            </>
+          )}
+        </div>
+      )}
       {busy && <p className="small muted" role="status">{busy}</p>}
       {error && <div className="notice error" style={{ marginTop: 10, whiteSpace: "pre-line" }}>{error}</div>}
       {added && (

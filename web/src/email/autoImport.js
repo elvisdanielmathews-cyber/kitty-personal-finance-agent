@@ -14,6 +14,11 @@ export const autoAddOn = () => localStorage.getItem(AUTO) !== "off";
 export const setAutoAdd = (on) => localStorage.setItem(AUTO, on ? "on" : "off");
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+// Items saved by an older, less careful version of the email reader are thrown away once.
+const READER_VERSION = "2";
+if (typeof localStorage !== "undefined" && localStorage.getItem("kitty.readerVersion") !== READER_VERSION) {
+  localStorage.removeItem(PENDING); localStorage.removeItem(LAST_SCAN); localStorage.setItem("kitty.readerVersion", READER_VERSION);
+}
 export const loadPending = () => read(PENDING, []);
 export const savePending = (items) => localStorage.setItem(PENDING, JSON.stringify(items.slice(0, 200)));
 

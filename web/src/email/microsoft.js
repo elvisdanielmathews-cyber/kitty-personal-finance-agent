@@ -40,24 +40,32 @@ async function token(acct, silent) {
 /** Bill-like messages from the last `days` days, across every folder (rules often file bills away from the inbox). */
 export async function fetchMicrosoft(acct, days, onProgress, { silent = false } = {}) {
   const access = await token(acct, silent);
+  const headers = { Authorization: `Bearer ${access}`, Prefer: 'outlook.body-content-type="text"' };
+  // Junk and Deleted Items are skipped.
+  const skipFolders = new Set();
+  for (const name of ["junkemail", "deleteditems"]) {
+    const r = await fetch(`https://graph.microsoft.com/v1.0/me/mailFolders/${name}?$select=id`, { headers }).catch(() => null);
+    if (r?.ok) skipFolders.add((await r.json()).id);
+  }
   const since = new Date(Date.now() - days * 86400000).toISOString();
   let url = "https://graph.microsoft.com/v1.0/me/messages?" + new URLSearchParams({
     $filter: `receivedDateTime ge ${since}`, $orderby: "receivedDateTime desc", $top: "100",
-    $select: "id,subject,from,receivedDateTime,body,isDraft",
+    $select: "id,subject,from,receivedDateTime,body,isDraft,parentFolderId,inferenceClassification",
   });
   const out = [];
   for (let page = 0; url && page < 12; page++) {
     onProgress?.(`Reading ${acct.address}… (${out.length} found so far)`);
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${access}`, Prefer: 'outlook.body-content-type="text"' } });
+    const r = await fetch(url, { headers });
     if (!r.ok) throw new Error(`Outlook said ${r.status}. Try reconnecting ${acct.address}.`);
     const j = await r.json();
     for (const m of j.value) {
-      if (m.isDraft) continue;
+      if (m.isDraft || skipFolders.has(m.parentFolderId)) continue;
       const text = m.body?.contentType === "html" ? htmlToText(m.body.content) : m.body?.content || "";
       const hay = `${m.subject} ${text.slice(0, 2500)}`.toLowerCase();
       if (!SEARCH_TERMS.some((t) => hay.includes(t.toLowerCase()))) continue;
       const f = m.from?.emailAddress;
-      out.push({ id: "outlook:" + m.id, from: f ? `${f.name || ""} <${f.address || ""}>` : "", subject: m.subject || "", received: new Date(m.receivedDateTime), text });
+      out.push({ id: "outlook:" + m.id, from: f ? `${f.name || ""} <${f.address || ""}>` : "", subject: m.subject || "", received: new Date(m.receivedDateTime), text,
+        promo: m.inferenceClassification === "other" });
     }
     url = j["@odata.nextLink"];
   }
