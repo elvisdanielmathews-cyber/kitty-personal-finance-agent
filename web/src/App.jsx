@@ -41,9 +41,11 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) { setMode(localStorage.getItem("kitty.mode") === "sample" ? "sample" : "welcome"); return; }
+    // The live site has real accounts only; sample data is for the demo build.
+    localStorage.removeItem("kitty.mode");
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) { setUser(data.session.user); setMode("account"); }
-      else setMode(localStorage.getItem("kitty.mode") === "sample" ? "sample" : "welcome");
+      else setMode("welcome");
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
