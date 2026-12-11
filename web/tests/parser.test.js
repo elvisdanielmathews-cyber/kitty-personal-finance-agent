@@ -63,7 +63,28 @@ test("due date in a table a little further from the label", () => {
 
 test("no due wording: the next date mentioned is a guess", () => {
   const r = parseEmail({ id: "t2", from: "Shield Insurance <no-reply@shield.example>", subject: "Your statement", received: new Date(2026, 11, 1),
-    text: "Statement for policy 88. Total $120.00. Coverage period Dec 15, 2026 to Jan 15, 2027." });
+    text: "Statement for policy 88. Premium $120.00. Coverage period Dec 15, 2026 to Jan 15, 2027." });
   assert.equal(r.date, "2026-12-15");
   assert.equal(r.dateGuessed, true);
+});
+
+test("store ads with dollar amounts are skipped", () => {
+  const ad = parseEmail({ id: "ad1", from: "Big Store <deals@store.example>", subject: "Flash sale: $20 off your bill-sized cart!", received: recv,
+    text: "Shop now and save up to $50. Limited time offer, use promo code SAVE20. Free shipping on orders over $35. Sale ends Dec 20." });
+  assert.equal(ad, null);
+  const card = parseEmail({ id: "ad2", from: "Bank <offers@bank.example>", subject: "You're pre-approved!", received: recv,
+    text: "Apply now for a card with a $200 bonus. Exclusive offer, as low as 0% intro APR." });
+  assert.equal(card, null);
+});
+
+test("an amount without bill wording isn't treated as a bill", () => {
+  const r = parseEmail({ id: "n1", from: "News <n@x.com>", subject: "This week's statement from our CEO", received: recv,
+    text: "We raised $5,000,000 for charity this year." });
+  assert.equal(r, null);
+});
+
+test("Outlook's Other tab needs strong bill wording", () => {
+  const e = { id: "o1", from: "Shop <s@x.com>", subject: "Your bill", received: recv, text: "Bill of $45.00 for your membership.", promo: true };
+  assert.equal(parseEmail(e), null);
+  assert.ok(parseEmail({ ...e, text: "Your bill of $45.00 is ready. Amount due $45.00, due date Dec 28." }));
 });

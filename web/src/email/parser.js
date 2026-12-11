@@ -12,8 +12,20 @@ const CATEGORY_WORDS = [
   ["Subscriptions", ["subscription", "membership", "renewal", "renews", "monthly plan"]],
 ];
 const APPOINTMENT_WORDS = ["appointment", "your visit", "scheduled for", "check-in", "reservation confirmed"];
-const AMOUNT_LABELS = ["amount due", "total due", "balance due", "payment due", "minimum payment due", "minimum payment",
-  "statement balance", "new balance", "current balance", "you owe", "premium", "payment of", "payment amount", "amount", "total", "balance"];
+// An amount only counts when it sits right after bill wording, so "$20 off" in an ad doesn't.
+const AMOUNT_LABELS = ["amount due", "total amount due", "total due", "balance due", "payment due", "minimum payment due", "minimum payment",
+  "statement balance", "new balance", "current balance", "account balance", "you owe", "premium", "payment of", "payment amount",
+  "bill of", "bill for", "bill amount", "bill total", "invoice total", "invoice amount", "amount of", "autopay of", "scheduled payment",
+  "will be charged", "will be debited", "will be withdrawn", "renewal price", "renews at", "amount to be"];
+// Words that mark a real bill (as opposed to a store or newsletter mentioning money).
+const STRONG_BILL = ["amount due", "total due", "balance due", "payment due", "minimum payment", "statement balance", "due date",
+  "pay by", "autopay", "automatic payment", "your bill", "your statement", "your invoice", "premium", "account ending", "account number",
+  "policy number", "will be charged", "will be debited", "will be withdrawn", "renewal"];
+// Marketing language. Two or more of these without real bill wording means it's an ad.
+const PROMO_WORDS = ["% off", "sale", "shop now", "shop the", "deal", "save up to", "save $", "limited time", "offer", "coupon", "promo code",
+  "free shipping", "discount", "cash back", "earn $", "get $", "sweepstakes", "black friday", "cyber monday", "new arrivals", "exclusive",
+  "webinar", "newsletter", "pre-approved", "preapproved", "you're approved", "apply now", "gift card", "flash", "clearance", "bonus",
+  "don't miss", "last chance", "ends tonight", "upgrade now", "starting at", "as low as", "trial", "view in browser"];
 const DUE_WORDS = ["due", "pay by", "payment date", "will be withdrawn", "will be charged", "will be debited", "will be processed",
   "renews on", "will renew", "renewal date", "draft", "on or before", "scheduled for", "billing date", "charged on"];
 const AUTOPAY_WORDS = ["autopay", "auto pay", "automatic payment", "will be withdrawn", "will be charged", "will be debited", "auto-draft", "auto-renew", "automatically renew"];
@@ -36,15 +48,28 @@ export function categoryFor(lower) {
   return hit ? hit[0] : "Other";
 }
 
-/** Prefers an amount right after a label like "Amount due"; otherwise the largest $ figure. */
-export function amountIn(text) {
+/** The amount right after a label like "Amount due". With `loose`, falls back to the largest $ figure (appointments). */
+export function amountIn(text, { loose = false } = {}) {
   for (const label of AMOUNT_LABELS) {
     const re = new RegExp(escapeRe(label) + "[^$\\n]{0,40}" + MONEY.source, "i");
     const m = text.match(re);
     if (m) return toNum(m[1]);
   }
+  // "$119.00 will be debited", "$82.50 is due on ..."
+  const after = text.match(new RegExp(MONEY.source + "[^$\\n]{0,25}(?:will be (?:charged|debited|withdrawn|drafted)|is due|due on|due by)", "i"));
+  if (after) return toNum(after[1]);
+  if (!loose) return null;
   const all = [...text.matchAll(new RegExp(MONEY.source, "g"))].map((m) => toNum(m[1])).filter((n) => n > 0);
   return all.length ? Math.max(...all) : null;
+}
+
+/** True when an email reads like marketing rather than a bill. */
+export function looksLikeAd(lower, { promoFolder = false } = {}) {
+  const promo = PROMO_WORDS.filter((w) => lower.includes(w)).length;
+  const strong = STRONG_BILL.filter((w) => lower.includes(w)).length;
+  if (promo >= 5) return true;
+  if (promoFolder && strong < 2) return true; // Outlook's "Other" tab and similar
+  return promo >= 2 && strong < 2;
 }
 
 const MONTH_NAME = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
@@ -144,6 +169,7 @@ export function parseEmail(email) {
   // The sender's name often says what the bill is ("Lakeside Power"), so include it when matching words.
   const lower = `${sender}\n${text}`.toLowerCase();
   const base = { emailId: email.id, subject: email.subject || "", from: email.from || "" };
+  if (looksLikeAd(lower, { promoFolder: email.promo })) return null;
 
   if (APPOINTMENT_WORDS.some((w) => lower.includes(w))) {
     const found = dateAfter(text, APPOINTMENT_WORDS, new Date(received.getTime() - 86400000), received);
@@ -152,14 +178,14 @@ export function parseEmail(email) {
     const generic = (email.subject || "").toLowerCase().replace(/\b(re|fwd?|your|upcoming|appointment|reminder|confirmation|confirmed|visit|of|for|is|scheduled)\b|[^a-z]/g, "");
     const name = generic.length < 3 && sender ? sender : tidy(email.subject, sender);
     return { ...base, kind: "appointment", name, category: categoryFor(lower),
-      amount: amountIn(text), date: ymd(found.date), startsAt: found.hasTime ? found.date.toISOString() : null, autopay: false };
+      amount: amountIn(text, { loose: true }), date: ymd(found.date), startsAt: found.hasTime ? found.date.toISOString() : null, autopay: false };
   }
 
   if (DONE_WORDS.some((w) => lower.includes(w))) return null;
   const amount = amountIn(text);
   if (amount == null || amount < 1) return null;
   const due = dateAfter(text, DUE_WORDS, new Date(received.getTime() - 5 * 86400000), received);
-  const billLike = due || ["due", "statement", "invoice", "bill", "premium", "balance", "renew"].some((w) => lower.includes(w));
+  const billLike = due || STRONG_BILL.some((w) => lower.includes(w)) || ["statement", "invoice", "bill"].some((w) => lower.includes(w));
   if (!billLike) return null;
   // No "due" wording near a date: take the next date mentioned in the email as a guess, for the user to confirm.
   const guess = due ? null : upcomingDate(text, received);
