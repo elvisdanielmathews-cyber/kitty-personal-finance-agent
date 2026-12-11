@@ -31,7 +31,8 @@ export function FinanceProvider({ mode, children }) {
       try {
         const saved = await backend.insertBill({ source: "manual", paid_at: null, remind: !b.autopay, ...b });
         change((d) => ({ ...d, bills: [...d.bills.filter((x) => !(saved.external_id && x.external_id === saved.external_id)), saved] }));
-      } catch (e) { setError(e.message); }
+        return saved;
+      } catch (e) { setError(e.message); return null; }
     },
     updateBill(id, patch) {
       return change((d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, ...patch } : b)) }), () => backend.updateBill(id, patch));
@@ -46,7 +47,8 @@ export function FinanceProvider({ mode, children }) {
       try {
         const saved = await backend.insertAppointment({ source: "manual", ...a });
         change((d) => ({ ...d, appointments: [...d.appointments, saved] }));
-      } catch (e) { setError(e.message); }
+        return saved;
+      } catch (e) { setError(e.message); return null; }
     },
     deleteAppointment(id) {
       return change((d) => ({ ...d, appointments: d.appointments.filter((a) => a.id !== id) }), () => backend.deleteAppointment(id));

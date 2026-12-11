@@ -52,7 +52,8 @@ async function token(acct) {
 
 export function gmailQuery(days) {
   const terms = ["bill", "statement", "invoice", '"amount due"', '"payment due"', '"due date"', '"minimum payment"', "premium", "autopay",
-    "mortgage", "HOA", '"property tax"', "installment", "subscription", "renewal", "appointment", '"your visit"'];
+    "mortgage", "HOA", '"property tax"', "installment", "subscription", "renewal", "renew", "appointment", '"your visit"',
+    "balance", '"amount owed"', "policy", "loan", "membership", "charge", "receipt", "reminder", "scheduled", "autopay"];
   return `newer_than:${days}d (${terms.join(" OR ")}) -category:promotions -category:social`;
 }
 
@@ -71,7 +72,7 @@ function bodyText(part) {
 
 export async function fetchGoogle(acct, days, onProgress) {
   const access = await token(acct);
-  const list = await api(`messages?${new URLSearchParams({ q: gmailQuery(days), maxResults: "75" })}`, access);
+  const list = await api(`messages?${new URLSearchParams({ q: gmailQuery(days), maxResults: "150" })}`, access);
   const out = [];
   const ids = list.messages || [];
   for (let i = 0; i < ids.length; i++) {

@@ -13,13 +13,18 @@ const CATEGORY_WORDS = [
 ];
 const APPOINTMENT_WORDS = ["appointment", "your visit", "scheduled for", "check-in", "reservation confirmed"];
 const AMOUNT_LABELS = ["amount due", "total due", "balance due", "payment due", "minimum payment due", "minimum payment",
-  "statement balance", "new balance", "premium", "payment of", "amount", "total"];
-const DUE_WORDS = ["due", "pay by", "payment date", "will be withdrawn", "will be charged", "renews on", "draft", "on or before"];
-const AUTOPAY_WORDS = ["autopay", "auto pay", "automatic payment", "will be withdrawn", "will be charged", "auto-draft"];
+  "statement balance", "new balance", "current balance", "you owe", "premium", "payment of", "payment amount", "amount", "total", "balance"];
+const DUE_WORDS = ["due", "pay by", "payment date", "will be withdrawn", "will be charged", "will be debited", "will be processed",
+  "renews on", "will renew", "renewal date", "draft", "on or before", "scheduled for", "billing date", "charged on"];
+const AUTOPAY_WORDS = ["autopay", "auto pay", "automatic payment", "will be withdrawn", "will be charged", "will be debited", "auto-draft", "auto-renew", "automatically renew"];
+// Emails saying a payment already went through or are about an order, not a bill to pay.
+const DONE_WORDS = ["payment received", "thank you for your payment", "thanks for your payment", "we received your payment",
+  "payment confirmation", "payment was successful", "payment has been processed", "your order", "order confirmation", "has shipped", "refund"];
 
 /** Words used to pick likely emails before downloading them (mail searches use these too). */
 export const SEARCH_TERMS = ["bill", "statement", "invoice", "payment", "due", "premium", "autopay", "mortgage", "HOA", "tax",
-  "installment", "subscription", "renewal", "appointment", "visit", "receipt", "reminder"];
+  "installment", "subscription", "renewal", "renew", "appointment", "visit", "reminder", "balance", "amount", "policy",
+  "loan", "account", "membership", "plan", "charge", "$"];
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONEY = /\$\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?)/;
@@ -134,10 +139,11 @@ export function parseEmail(email) {
       amount: amountIn(text), date: ymd(found.date), startsAt: found.hasTime ? found.date.toISOString() : null, autopay: false };
   }
 
+  if (DONE_WORDS.some((w) => lower.includes(w))) return null;
   const amount = amountIn(text);
-  if (amount == null) return null;
+  if (amount == null || amount < 1) return null;
   const due = dateAfter(text, DUE_WORDS, new Date(received.getTime() - 5 * 86400000), received);
-  const billLike = due || ["due", "statement", "invoice", "bill", "premium"].some((w) => lower.includes(w));
+  const billLike = due || ["due", "statement", "invoice", "bill", "premium", "balance", "renew"].some((w) => lower.includes(w));
   if (!billLike) return null;
   return { ...base, kind: "bill", name: sender || tidy(email.subject, "Bill"), category: categoryFor(lower), amount,
     date: due ? ymd(due.date) : null, autopay: AUTOPAY_WORDS.some((w) => lower.includes(w)) };
