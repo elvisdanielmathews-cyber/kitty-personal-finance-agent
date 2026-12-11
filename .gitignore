@@ -9,3 +9,5 @@ backend/supabase/.temp/
 backend/supabase/.branches/
 .env
 .env.*
+!web/.env.example
+!web/.env.production
