@@ -94,7 +94,6 @@ export default function Welcome({ onSample }) {
             {config.authProviders.length > 0 && <div className="divider">or</div>}
             {config.authProviders.includes("azure") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("azure"))}><MicrosoftLogo />Continue with Microsoft</button>}
             {config.authProviders.includes("google") && <button className="btn block" disabled={state.busy} onClick={() => run(() => signInWith("google"))}><GoogleLogo />Continue with Google</button>}
-            <button className="linkbtn" style={{ marginTop: 6 }} onClick={onSample}>Just look around with sample data</button>
           </>
         ) : (
           <>
