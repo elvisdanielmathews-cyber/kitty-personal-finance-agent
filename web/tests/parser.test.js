@@ -52,3 +52,18 @@ test("renewal with debit wording", () => {
   assert.equal(r.date, "2027-01-03");
   assert.equal(r.autopay, true);
 });
+
+test("due date in a table a little further from the label", () => {
+  const r = parseEmail({ id: "t1", from: "City Water <billing@citywater.example>", subject: "Your bill is ready", received: new Date(2026, 11, 1),
+    text: "Account summary\nAccount number   0012-3344\nPayment due date ...................................................................................   12-28-2026\nAmount due   $64.10" });
+  assert.equal(r.date, "2026-12-28");
+  assert.equal(r.amount, 64.1);
+  assert.equal(r.dateGuessed, false);
+});
+
+test("no due wording: the next date mentioned is a guess", () => {
+  const r = parseEmail({ id: "t2", from: "Shield Insurance <no-reply@shield.example>", subject: "Your statement", received: new Date(2026, 11, 1),
+    text: "Statement for policy 88. Total $120.00. Coverage period Dec 15, 2026 to Jan 15, 2027." });
+  assert.equal(r.date, "2026-12-15");
+  assert.equal(r.dateGuessed, true);
+});

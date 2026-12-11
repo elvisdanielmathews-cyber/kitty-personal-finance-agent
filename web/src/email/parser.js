@@ -57,9 +57,9 @@ const DATE_PATTERNS = [
     get: (m) => ({ mo: MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), d: +m[1], y: m[3] ? +m[3] : null }) },
   // 2026-12-20
   { re: /\b(\d{4})-(\d{2})-(\d{2})\b/, get: (m) => ({ y: +m[1], mo: +m[2] - 1, d: +m[3] }) },
-  // 12/20/2026, 12/20/26, 12/20
-  { re: /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/,
-    get: (m) => ({ mo: +m[1] - 1, d: +m[2], y: m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : null }) },
+  // 12/20/2026, 12/20/26, 12/20, 12-20-2026, 12.20.2026
+  { re: /\b(\d{1,2})([\/.-])(\d{1,2})(?:\2(\d{4}|\d{2}))?\b(?![.\/-]?\d)/,
+    get: (m) => ({ mo: +m[1] - 1, d: +m[3], y: m[4] ? (m[4].length === 2 ? 2000 + +m[4] : +m[4]) : m[2] === "/" ? null : NaN }) },
 ];
 const TIME_RE = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/i;
 
@@ -67,11 +67,13 @@ const TIME_RE = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\b|\b([01]?\d|2[0-3]):(
 function findDate(s, reference) {
   let best = null;
   for (const p of DATE_PATTERNS) {
-    const m = s.match(p.re);
-    if (!m) continue;
-    const { y, mo, d } = p.get(m);
-    if (mo < 0 || mo > 11 || d < 1 || d > 31) continue;
-    if (!best || m.index < best.index) best = { index: m.index, end: m.index + m[0].length, y, mo, d };
+    // The first match that is a real date (so "$12.50" doesn't hide a later "12.20.2026").
+    for (const m of s.matchAll(new RegExp(p.re.source, p.re.flags.replace("g", "") + "g"))) {
+      const { y, mo, d } = p.get(m);
+      if (Number.isNaN(y) || mo < 0 || mo > 11 || d < 1 || d > 31) continue;
+      if (!best || m.index < best.index) best = { index: m.index, end: m.index + m[0].length, y, mo, d };
+      break;
+    }
   }
   if (!best) return null;
   let year = best.y;
@@ -93,7 +95,7 @@ function findDate(s, reference) {
   return { date, hasTime: false };
 }
 
-/** The first date within ~100 characters after one of the keywords, not before `notBefore`. */
+/** The first date within ~160 characters after one of the keywords, not before `notBefore`. */
 export function dateAfter(text, keywords, notBefore, reference) {
   const lower = text.toLowerCase();
   for (const kw of keywords) {
@@ -101,10 +103,24 @@ export function dateAfter(text, keywords, notBefore, reference) {
     for (;;) {
       const i = lower.indexOf(kw, from);
       if (i < 0) break;
-      const found = findDate(text.slice(i, i + 100), reference);
+      const found = findDate(text.slice(i, i + 160), reference);
       if (found && found.date >= notBefore) return found;
       from = i + kw.length;
     }
+  }
+  return null;
+}
+
+/** Any date in the text that falls after the email arrived: a reasonable guess when no "due" wording is found. */
+export function upcomingDate(text, reference) {
+  for (let i = 0; i < text.length; ) {
+    const found = findDate(text.slice(i, i + 400), reference);
+    if (!found) { i += 300; continue; }
+    if (found.date >= new Date(reference.getTime() + 86400000) && found.date <= new Date(reference.getTime() + 75 * 86400000)) return found;
+    // Skip past this date and keep looking.
+    const at = text.slice(i).search(/\d/);
+    i += Math.max(1, at + 1);
+    while (i < text.length && /\d/.test(text[i])) i++;
   }
   return null;
 }
@@ -145,8 +161,11 @@ export function parseEmail(email) {
   const due = dateAfter(text, DUE_WORDS, new Date(received.getTime() - 5 * 86400000), received);
   const billLike = due || ["due", "statement", "invoice", "bill", "premium", "balance", "renew"].some((w) => lower.includes(w));
   if (!billLike) return null;
+  // No "due" wording near a date: take the next date mentioned in the email as a guess, for the user to confirm.
+  const guess = due ? null : upcomingDate(text, received);
+  const when = due || guess;
   return { ...base, kind: "bill", name: sender || tidy(email.subject, "Bill"), category: categoryFor(lower), amount,
-    date: due ? ymd(due.date) : null, autopay: AUTOPAY_WORDS.some((w) => lower.includes(w)) };
+    date: when ? ymd(when.date) : null, dateGuessed: !!guess, autopay: AUTOPAY_WORDS.some((w) => lower.includes(w)) };
 }
 
 function tidy(s, fallback) {
