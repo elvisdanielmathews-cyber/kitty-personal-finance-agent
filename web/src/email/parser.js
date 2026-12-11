@@ -209,3 +209,31 @@ export function htmlToText(html) {
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n");
 }
+
+// ---- Paper bills (scanned or photographed) ----
+
+const NUMBER_AFTER_LABEL = (label) => new RegExp(escapeRe(label) + "[^\\d\\n$]{0,30}\\$?\\s?((?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2})", "i");
+const DOC_LABELS = ["total amount due", "amount due", "total due", "balance due", "please pay", "pay this amount", "minimum payment due",
+  "new balance", "statement balance", "current balance", "amount enclosed", "payment amount", "premium due", "total charges"];
+const NAME_SKIP = /^(page|account|statement|invoice|bill|date|amount|total|customer|service|please|pay|due|to:|from:|return|remit|www\.|http)/i;
+
+/**
+ * Reads the text of a paper bill. Unlike emails, receipts wording ("thank you for your payment") is common on
+ * statements, so it isn't used to reject. Returns { name, amount, date, category, autopay, dateGuessed }.
+ */
+export function parseDocument(text, fileName = "", reference = new Date()) {
+  const clean = text.replace(/[ \t]+/g, " ");
+  const lower = clean.toLowerCase();
+  // Strongest wording first; scanned text often loses the "$" ("Amount Due 123.45").
+  let amount = null;
+  for (const label of DOC_LABELS) { const m = clean.match(NUMBER_AFTER_LABEL(label)); if (m) { amount = toNum(m[1]); break; } }
+  if (amount == null) amount = amountIn(clean) ?? amountIn(clean, { loose: true });
+  const due = dateAfter(clean, DUE_WORDS, new Date(reference.getTime() - 90 * 86400000), reference);
+  const guess = due ? null : upcomingDate(clean, reference);
+  const when = due || guess;
+  // The company name is usually one of the first lines of the page.
+  const firstLines = clean.split(/\n/).map((l) => l.trim()).filter((l) => /[a-z]{3}/i.test(l) && l.length <= 40 && !NAME_SKIP.test(l) && !/\d{3,}/.test(l));
+  const name = (firstLines[0] || fileName.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ")).slice(0, 60);
+  return { name, amount, date: when ? ymd(when.date) : null, category: categoryFor(lower),
+    autopay: AUTOPAY_WORDS.some((w) => lower.includes(w)), dateGuessed: !due };
+}

@@ -88,3 +88,14 @@ test("Outlook's Other tab needs strong bill wording", () => {
   assert.equal(parseEmail(e), null);
   assert.ok(parseEmail({ ...e, text: "Your bill of $45.00 is ready. Amount due $45.00, due date Dec 28." }));
 });
+
+import { parseDocument } from "../src/email/parser.js";
+test("paper bill text from a scan", () => {
+  const text = "LAKESIDE POWER & LIGHT\nPO Box 4410, Springfield\nAccount Number 0099-221-87\nStatement Date 12/02/2026\nThank you for your payment of $88.10\nAmount Due 96.12\nPayment Due Date Dec 22, 2026\n";
+  const r = parseDocument(text, "scan001.pdf", new Date(2026, 11, 5));
+  assert.equal(r.name, "LAKESIDE POWER & LIGHT");
+  assert.equal(r.amount, 96.12);
+  assert.equal(r.date, "2026-12-22");
+  assert.equal(r.category, "Utilities");
+  assert.equal(r.dateGuessed, false);
+});

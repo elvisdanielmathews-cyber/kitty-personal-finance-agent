@@ -2,24 +2,12 @@
 // who to pay, how much and when. Switched on by setting ANTHROPIC_API_KEY in the Vercel project; without it the
 // site uses its built-in rules. Only signed-in Kitty users may call it. Email text is passed through, not stored.
 import Anthropic from "@anthropic-ai/sdk";
+import { signedIn, CATEGORIES, MODEL } from "./_auth.js";
 
 export const config = { maxDuration: 60 };
 
-const MODEL = process.env.KITTY_CLAUDE_MODEL || "claude-opus-5-5";
 const MAX_EMAILS = 20;
 const MAX_CHARS = 6000; // per email; bill details sit near the top
-const CATEGORIES = ["Insurance", "Housing", "Tax", "Utilities", "Credit cards", "Auto", "Installments", "Subscriptions", "Other"];
-
-const DEFAULT_URL = "https://sgsyyopppcteovprydpl.supabase.co";
-const DEFAULT_KEY = "sb_publishable_y2rWO9WKG92Exi2CtBFWpA_JOWtWVXL";
-async function signedIn(req) {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_URL;
-  const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || DEFAULT_KEY;
-  const token = (req.headers.authorization || "").replace(/^Bearer /i, "");
-  if (!token) return false;
-  const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
-  return r.ok;
-}
 
 const nullable = (type) => ({ anyOf: [{ type }, { type: "null" }] });
 const SCHEMA = {

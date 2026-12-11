@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
-import { Check, Plus, Undo2 } from "lucide-react";
+import { Check, Plus, ScanLine, Undo2 } from "lucide-react";
 import { useFinance } from "../store.jsx";
 import { CATEGORIES, daysFromToday, money, sum } from "../util.js";
 import { Panel, BillRow } from "./parts.jsx";
 import BillForm from "./BillForm.jsx";
+import ScanUpload from "./ScanUpload.jsx";
 
 export default function Bills() {
   const fin = useFinance();
   const [cat, setCat] = useState("All");
   const [showPaid, setShowPaid] = useState(false);
   const [editing, setEditing] = useState(null); // null | "new" | bill
-  useEffect(() => { if (window.location.hash.includes("add=1")) setEditing("new"); }, []);
+  const [scanning, setScanning] = useState(false);
+  useEffect(() => {
+    if (window.location.hash.includes("add=1")) setEditing("new");
+    if (window.location.hash.includes("scan=1")) setScanning(true);
+  }, []);
 
   const match = (b) => cat === "All" || b.category === cat;
   const open = fin.openBills.filter(match);
@@ -36,7 +41,10 @@ export default function Bills() {
           <h1 className="page-title">Bills</h1>
           <p className="page-sub" style={{ margin: 0 }}>{open.length} open · {money(sum(open, (b) => b.amount))}</p>
         </div>
-        <button className="btn primary" onClick={() => setEditing("new")}><Plus size={18} aria-hidden="true" />Add bill</button>
+        <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <button className="btn" onClick={() => setScanning(true)}><ScanLine size={18} aria-hidden="true" />Scan or upload</button>
+          <button className="btn primary" onClick={() => setEditing("new")}><Plus size={18} aria-hidden="true" />Add bill</button>
+        </div>
       </div>
 
       <div className="chips" role="group" aria-label="Filter by type">
@@ -71,6 +79,7 @@ export default function Bills() {
         </div>
       )}
 
+      {scanning && <ScanUpload onClose={() => { setScanning(false); if (window.location.hash.includes("scan=1")) window.history.replaceState(null, "", "#/bills"); }} />}
       {editing && (
         <BillForm bill={editing === "new" ? null : editing} onClose={() => { setEditing(null); if (window.location.hash.includes("add=1")) window.history.replaceState(null, "", "#/bills"); }}
           onSave={save} onDelete={editing !== "new" ? () => { fin.deleteBill(editing.id); setEditing(null); } : null} />
